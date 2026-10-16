@@ -1,62 +1,165 @@
 <template>
-  <div class="card">
-    <h2 class="font-semibold text-xl mb-4">Finalizar compra</h2>
-    <form @submit.prevent="enviarPedido">
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-        <div>
-          <label class="block font-bold mb-1">Tipo de comprobante</label>
-          <select v-model="form.tipoComprobante" class="w-full border rounded px-2 py-1">
-            <option value="Presupuesto">Presupuesto</option>
-            <!-- <option value="Factura">Factura</option> -->
-          </select>
+  <div class="checkout">
+    <header class="checkout-header">
+      <router-link to="/carrito" class="back" title="Volver al carrito">
+        <i class="pi pi-arrow-left"></i>
+      </router-link>
+      <h1>Tu pedido</h1>
+    </header>
+
+    <div v-if="cart.items.length === 0 && !mensaje" class="empty">
+      <p>El carrito está vacío.</p>
+      <router-link to="/productos" class="link-btn">Ver productos</router-link>
+    </div>
+
+    <form v-else-if="!mensaje" class="checkout-form" @submit.prevent="enviarPedido">
+      <section class="block">
+        <h2>Productos</h2>
+        <div v-for="item in cart.items" :key="item.producto.id" class="item">
+          <img :src="getProductImage(item.producto)" :alt="item.producto.detalle" />
+          <div class="item-info">
+            <strong>{{ item.producto.detalle }}</strong>
+            <span>{{ item.cantidad }} x {{ formatPrecio(item.producto.precio || item.producto.precio1) }}</span>
+          </div>
+          <em>{{ formatPrecio((item.producto.precio || item.producto.precio1) * item.cantidad) }}</em>
         </div>
-        <!-- <div>
-          <label class="block font-bold mb-1">Tipo de documento</label>
-          <input v-model="form.tipoDocumento" class="w-full border rounded px-2 py-1" />
-        </div> -->
-        <div>
-          <label class="block font-bold mb-1">DNI</label>
-          <input v-model="form.cuit" class="w-full border rounded px-2 py-1" />
+      </section>
+
+      <section class="block">
+        <h2>Tus datos</h2>
+        <label>
+          Nombre
+          <input v-model.trim="form.razonSocial" type="text" placeholder="Nombre y apellido" required />
+        </label>
+        <label>
+          Teléfono
+          <input v-model.trim="form.telefonoCliente" type="tel" inputmode="tel" placeholder="Ej: 11 1234 5678" required />
+        </label>
+      </section>
+
+      <section v-if="tieneDelivery" class="block">
+        <h2>Dirección de entrega</h2>
+        <label>
+          Dirección
+          <input v-model.trim="form.domicilio" type="text" placeholder="Calle, número, piso, depto" required />
+        </label>
+        <p v-if="importeDelivery > 0" class="delivery-note">
+          Delivery: {{ formatPrecio(importeDelivery) }}
+        </p>
+      </section>
+
+      <section class="block">
+        <h2>Forma de pago</h2>
+        <div class="pagos">
+          <button
+            type="button"
+            class="pago"
+            :class="{ active: form.formaPago === 'efectivo' }"
+            @click="form.formaPago = 'efectivo'"
+          >
+            <i class="pi pi-wallet"></i>
+            <span>Efectivo</span>
+          </button>
+          <button
+            type="button"
+            class="pago"
+            :class="{ active: form.formaPago === 'transferencia' }"
+            @click="form.formaPago = 'transferencia'"
+          >
+            <i class="pi pi-building"></i>
+            <span>Transferencia</span>
+          </button>
+          <button
+            type="button"
+            class="pago"
+            :class="{ active: form.formaPago === 'mercadopago' }"
+            @click="form.formaPago = 'mercadopago'"
+          >
+            <i class="pi pi-credit-card"></i>
+            <span>Mercado Pago</span>
+          </button>
         </div>
-        <div>
-          <label class="block font-bold mb-1">Nombre Completo</label>
-          <input v-model="form.razonSocial" class="w-full border rounded px-2 py-1" />
+        <div v-if="form.formaPago === 'transferencia'" class="alias">
+          <span>Alias</span>
+          <strong>{{ alias || 'Sin alias cargado' }}</strong>
+          <button v-if="alias" type="button" class="copy" @click="copiarAlias">
+            {{ aliasCopiado ? 'Copiado' : 'Copiar' }}
+          </button>
+          <template v-if="tieneDelivery">
+            <span>Delivery</span>
+            <strong>{{ formatPrecio(importeDelivery) }}</strong>
+          </template>
         </div>
-        <div>
-          <label class="block font-bold mb-1">Domicilio</label>
-          <input v-model="form.domicilio" class="w-full border rounded px-2 py-1" />
+      </section>
+
+      <p v-if="error" class="error">{{ error }}</p>
+
+      <div class="footer-space"></div>
+      <div class="sticky-bar">
+        <div v-if="importeDelivery > 0" class="total sub">
+          <span>Productos</span>
+          <strong>{{ formatPrecio(cart.total) }}</strong>
         </div>
-        <!-- <div>
-          <label class="block font-bold mb-1">Correo cliente</label>
-          <input v-model="form.correoCliente" class="w-full border rounded px-2 py-1" />
-        </div> -->
-        <!-- <div>
-          <label class="block font-bold mb-1">Tipo contribuyente</label>
-          <input v-model="form.tipoContribuyente" class="w-full border rounded px-2 py-1" />
-        </div> -->
-        <div>
-          <label class="block font-bold mb-1">Teléfono cliente</label>
-          <input v-model="form.telefonoCliente" class="w-full border rounded px-2 py-1" />
+        <div v-if="importeDelivery > 0" class="total sub">
+          <span>Delivery</span>
+          <strong>{{ formatPrecio(importeDelivery) }}</strong>
         </div>
+        <div class="total">
+          <span>Total</span>
+          <strong>{{ formatPrecio(totalPedido) }}</strong>
+        </div>
+        <button type="submit" class="confirm" :disabled="enviando">
+          {{ enviando ? 'Enviando...' : 'Confirmar pedido' }}
+        </button>
       </div>
-      <div class="flex justify-between items-center mb-4">
-        <span class="font-bold">Total: ${{ cart.total.toFixed(2) }}</span>
-      </div>
-      <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded">Enviar pedido</button>
     </form>
-    <div v-if="mensaje" class="mt-4 text-green-600">{{ mensaje }}</div>
-    <div v-if="error" class="mt-4 text-red-600">{{ error }}</div>
+
+    <div v-else class="ok">
+      <i class="pi pi-check-circle"></i>
+      <p>{{ mensaje }}</p>
+      <a v-if="pagoLink" :href="pagoLink" target="_blank" rel="noopener" class="pagar-link">
+        <i class="pi pi-external-link"></i>
+        Pagar con Mercado Pago
+      </a>
+      <router-link to="/productos" class="link-btn">Seguir comprando</router-link>
+    </div>
   </div>
 </template>
 
 <script setup>
 import config from '@/config'
 import { useCartStore } from '@/store/cart'
-import { onMounted, ref, watch } from 'vue'
+import { useEmpresaStore } from '@/store/empresa'
+import { storeToRefs } from 'pinia'
+import { computed, onMounted, ref, watch } from 'vue'
 
 const cart = useCartStore()
+const empresaStore = useEmpresaStore()
+const { empresa } = storeToRefs(empresaStore)
 const mensaje = ref('')
 const error = ref('')
+const enviando = ref(false)
+const aliasCopiado = ref(false)
+const pagoLink = ref('')
+
+const alias = computed(() => empresa.value?.aliasTransferencia || '')
+const tieneDelivery = computed(() => empresaStore.tieneDelivery)
+const importeDelivery = computed(() => tieneDelivery.value ? empresaStore.importeDelivery : 0)
+const totalPedido = computed(() => cart.total + importeDelivery.value)
+
+const totales = computed(() => {
+  let iva = 0
+  for (const item of cart.items) {
+    const precio = item.producto.precio || item.producto.precio1
+    const tasa = Number(item.producto.iva)
+    if (tasa && tasa > 0) iva += precio - precio / (1 + tasa / 100)
+  }
+  return {
+    total: totalPedido.value,
+    iva: Math.round(iva * 100) / 100,
+    neto: totalPedido.value - iva
+  }
+})
 
 const form = ref({
   tipoComprobante: 'Presupuesto',
@@ -66,12 +169,13 @@ const form = ref({
   domicilio: '',
   correoCliente: '',
   tipoContribuyente: '',
-  telefonoCliente: ''
+  telefonoCliente: '',
+  formaPago: 'efectivo'
 })
 
 const STORAGE_KEY = 'checkoutFormData'
 
-onMounted(() => {
+onMounted(async () => {
   const saved = localStorage.getItem(STORAGE_KEY)
   if (saved) {
     try {
@@ -79,55 +183,442 @@ onMounted(() => {
       Object.assign(form.value, parsed)
     } catch (e) {}
   }
+  if (!form.value.formaPago) form.value.formaPago = 'efectivo'
+  await empresaStore.fetchEmpresa()
 })
 
 watch(form, (val) => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(val))
 }, { deep: true })
 
+function getProductImage(producto) {
+  if (producto.imagen && typeof producto.imagen === 'object') {
+    const urls = Object.values(producto.imagen)
+    if (urls.length > 0) return urls[0]
+  }
+  return config.logo || '/favicon.ico'
+}
+
+function formatPrecio(valor) {
+  if (typeof valor !== 'number') valor = Number(valor)
+  if (isNaN(valor)) return ''
+  return valor.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
+}
+
+async function copiarAlias() {
+  if (!alias.value) return
+  try {
+    await navigator.clipboard.writeText(alias.value)
+    aliasCopiado.value = true
+    setTimeout(() => { aliasCopiado.value = false }, 1600)
+  } catch {}
+}
+
+async function enviarMercadoPago(cliente, carritoPedido, observaciones) {
+  // El backend recalcula los precios desde el inventario; el total acá es solo informativo.
+  const mpPayload = {
+    razonSocial: cliente.razonSocial,
+    telefonoCliente: cliente.telefonoCliente,
+    domicilio: cliente.domicilio,
+    correoCliente: cliente.correoCliente || null,
+    cuit: cliente.cuit || null,
+    observaciones,
+    backUrl: `${window.location.origin}/productos`,
+    carrito: carritoPedido.map(i => ({ codigo: i.codigo, cantidad: i.cantidad, precio: i.precio }))
+  }
+
+  enviando.value = true
+  try {
+    const response = await fetch(config.mercadopagoUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(mpPayload)
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      const primerError = data?.errors ? Object.values(data.errors).flat()[0] : null
+      throw new Error(primerError || data?.message || 'Error al generar el link de pago')
+    }
+
+    const link = data?.init_point
+    if (!link) throw new Error('No se recibió el link de pago')
+
+    pagoLink.value = link
+    mensaje.value = data.whatsapp
+      ? '¡Pedido registrado! Te enviamos el link de pago por WhatsApp. También podés pagar desde el botón.'
+      : '¡Pedido registrado! Pagalo de forma segura con Mercado Pago.'
+    cart.clearCart()
+  } catch (e) {
+    error.value = e.message || 'Error inesperado al generar el pago'
+  } finally {
+    enviando.value = false
+  }
+}
+
 async function enviarPedido() {
   mensaje.value = ''
   error.value = ''
+  pagoLink.value = ''
 
-  // Validar correo electrónico
+  if (!form.value.razonSocial) {
+    error.value = 'Ingresá tu nombre.'
+    return
+  }
+  const tel = String(form.value.telefonoCliente).replace(/\D/g, '')
+  if (tel.length < 8) {
+    error.value = 'Ingresá un teléfono válido.'
+    return
+  }
+  if (tieneDelivery.value && !form.value.domicilio) {
+    error.value = 'Ingresá la dirección de entrega.'
+    return
+  }
+  if (!form.value.formaPago) {
+    error.value = 'Elegí una forma de pago.'
+    return
+  }
+  if (!cart.items.length) {
+    error.value = 'El carrito está vacío.'
+    return
+  }
 
-  // const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  // if (!emailRegex.test(form.value.correoCliente)) {
-  //   error.value = 'Por favor, ingrese un correo electrónico válido.';
-  //   return;
-  // }
+  const pagoLabel = form.value.formaPago === 'transferencia' ? 'Transferencia' : form.value.formaPago === 'mercadopago' ? 'Mercado Pago' : 'Efectivo'
+  const deliveryObs = tieneDelivery.value
+    ? ` | Delivery: ${importeDelivery.value > 0 ? formatPrecio(importeDelivery.value) : 'sin cargo'}`
+    : ' | Retiro en local'
+  const carritoPedido = [...cart.cartForApi]
+  if (importeDelivery.value > 0) {
+    carritoPedido.push({
+      codigo: 'DELIVERY',
+      detalle: 'Delivery',
+      porcentaje: 0,
+      precioLista: importeDelivery.value,
+      descuento: 0,
+      precio: importeDelivery.value,
+      iva: 0,
+      cantidad: 1,
+      rubro: 'Servicios',
+      proveedor: '',
+      marca: '',
+      controlStock: false
+    })
+  }
 
-
-  const payload = {
-    tipoComprobante: form.value.tipoComprobante,
-    total: cart.total,
-    tipoDocumento: '99', // Enviar como string
+  const cliente = {
+    tipoDocumento: '99',
     cuit: form.value.cuit,
     razonSocial: form.value.razonSocial,
-    domicilio: form.value.domicilio,
+    domicilio: form.value.domicilio || (tieneDelivery.value ? '' : 'Retiro en local'),
     correoCliente: form.value.correoCliente,
-    tipoContribuyente: '5', // Enviar como string
-    idEmpresa: config.empresa_id,
-    telefonoCliente: form.value.telefonoCliente,
-    carrito: cart.cartForApi
+    tipoContribuyente: '5',
+    telefonoCliente: form.value.telefonoCliente
   }
-  console.log('JSON del pedido:', JSON.stringify(payload, null, 2))
+
+  if (form.value.formaPago === 'mercadopago') {
+    await enviarMercadoPago(cliente, carritoPedido, `Pago: ${pagoLabel}${deliveryObs}`)
+    return
+  }
+
+  // Efectivo / transferencia: el backend recalcula los precios desde el inventario
+  const payload = {
+    razonSocial: cliente.razonSocial,
+    telefonoCliente: cliente.telefonoCliente,
+    domicilio: cliente.domicilio,
+    correoCliente: cliente.correoCliente || null,
+    cuit: cliente.cuit || null,
+    formaPago: form.value.formaPago,
+    observaciones: `Pago: ${pagoLabel}${deliveryObs}`,
+    carrito: carritoPedido.map(i => ({ codigo: i.codigo, cantidad: i.cantidad, precio: i.precio }))
+  }
+
+  enviando.value = true
   try {
-    // Cambia la URL por la de tu API real de pedidos
-    const response = await fetch(`${config.guardarPresupuesto}`, {
+    const response = await fetch(config.pedidoUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${config.apiToken}`
-      },
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify(payload)
     })
-    if (!response.ok) throw new Error('Error al enviar el pedido')
-    mensaje.value = '¡Pedido enviado correctamente!'
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      const primerError = data?.errors ? Object.values(data.errors).flat()[0] : null
+      throw new Error(primerError || data?.message || 'Error al enviar el pedido')
+    }
+    mensaje.value = data.whatsapp
+      ? '¡Pedido enviado correctamente! Te enviamos la confirmación por WhatsApp.'
+      : '¡Pedido enviado correctamente!'
     cart.clearCart()
-    // localStorage.removeItem(STORAGE_KEY) // Ya no se borra para recordar los datos
   } catch (e) {
     error.value = e.message || 'Error inesperado al enviar el pedido'
+  } finally {
+    enviando.value = false
   }
 }
 </script>
+
+<style scoped>
+.checkout {
+  min-height: calc(100vh - 64px);
+  padding-bottom: 24px;
+}
+.checkout-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+.back {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1a2a22;
+  color: #e8eee9;
+  text-decoration: none;
+}
+.checkout-header h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #e8eee9;
+}
+.empty,
+.ok {
+  text-align: center;
+  padding: 48px 16px;
+  color: #9cb3a6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.ok i {
+  font-size: 48px;
+  color: #4ade80;
+}
+.ok p {
+  margin: 0;
+  color: #e8eee9;
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.link-btn {
+  background: #22c55e;
+  color: #052e16;
+  font-weight: 800;
+  padding: 12px 28px;
+  border-radius: 999px;
+  text-decoration: none;
+}
+.pagar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #009ee3;
+  color: #fff;
+  font-weight: 800;
+  padding: 12px 28px;
+  border-radius: 999px;
+  text-decoration: none;
+}
+.checkout-form {
+  padding: 0 16px 16px;
+}
+.block {
+  background: #1a2a22;
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.block h2 {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #4ade80;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #24362c;
+}
+.item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.item img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #121a16;
+}
+.item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.item-info strong {
+  color: #e8eee9;
+  font-size: 14px;
+}
+.item-info span,
+.item em {
+  color: #9cb3a6;
+  font-size: 13px;
+  font-style: normal;
+}
+.item em {
+  font-weight: 700;
+  color: #4ade80;
+  white-space: nowrap;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  color: #9cb3a6;
+  font-size: 13px;
+  font-weight: 600;
+}
+label:last-child {
+  margin-bottom: 0;
+}
+input {
+  border: 1px solid #2a4034;
+  background: #121a16;
+  color: #e8eee9;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 15px;
+  outline: none;
+}
+input:focus {
+  border-color: #22c55e;
+}
+.pagos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.pago {
+  border: 1px solid #2a4034;
+  background: #121a16;
+  color: #9cb3a6;
+  border-radius: 14px;
+  padding: 16px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.pago i {
+  font-size: 22px;
+}
+.pago.active {
+  border-color: #22c55e;
+  background: #22c55e18;
+  color: #4ade80;
+}
+.alias {
+  margin-top: 12px;
+  background: #121a16;
+  border: 1px dashed #22c55e55;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.delivery-note {
+  margin: 8px 0 0;
+  color: #4ade80;
+  font-size: 13px;
+  font-weight: 700;
+}
+.alias span {
+  color: #9cb3a6;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.alias strong {
+  color: #4ade80;
+  font-size: 16px;
+  letter-spacing: 0.02em;
+  flex: 1;
+  word-break: break-all;
+}
+.copy {
+  border: 0;
+  background: #22c55e;
+  color: #052e16;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.error {
+  color: #f87171;
+  font-weight: 600;
+  margin: 4px 0 12px;
+}
+.footer-space {
+  height: 96px;
+}
+.sticky-bar {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -16px;
+  padding: 12px 16px 16px;
+  background: #0f1c16;
+  border-top: 1px solid #1f3329;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #9cb3a6;
+  font-weight: 600;
+}
+.total.sub {
+  font-size: 13px;
+}
+.total.sub strong {
+  font-size: 14px;
+  color: #9cb3a6;
+}
+.total strong {
+  color: #4ade80;
+  font-size: 1.25rem;
+}
+.confirm {
+  width: 100%;
+  border: 0;
+  background: #22c55e;
+  color: #052e16;
+  font-weight: 800;
+  font-size: 1.05rem;
+  padding: 14px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.confirm:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+</style>

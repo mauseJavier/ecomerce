@@ -2,7 +2,7 @@
   <div class="card">
     <div class="flex justify-between items-center mb-4">
       <h2 class="font-semibold text-xl">Carrito de compras</h2>
-      <button v-if="cart.items.length > 0" @click="cart.clearCart()" class="flex items-center space-x-2 text-red-500 hover:text-red-700 p-2 rounded hover:bg-red-50 transition" title="Vaciar carrito">
+      <button v-if="cart.items.length > 0" @click="cart.clearCart()" class="flex items-center space-x-2 text-red-500 hover:text-red-400 p-2 rounded hover:bg-red-500/10 transition" title="Vaciar carrito">
         <i class="pi pi-trash text-lg"></i>
         <span class="font-medium">CANCELAR COMPRA</span>
       </button>
@@ -11,24 +11,24 @@
     <div v-else>
       <!-- Lista de productos en el carrito -->
       <div class="space-y-4 mb-6">
-        <div v-for="item in cart.items" :key="item.producto.id" class="flex items-center justify-between p-4 border border-gray-200 rounded-lg bg-white shadow-sm">
+        <div v-for="item in cart.items" :key="item.producto.id" class="flex items-center justify-between p-4 border border-surface-200 dark:border-surface-700 rounded-lg bg-surface-0 dark:bg-surface-900 shadow-sm">
           <!-- Imagen y detalles del producto -->
           <div class="flex items-center space-x-4">
             <img 
               :src="getProductImage(item.producto)" 
               :alt="item.producto.detalle" 
-              class="w-16 h-16 object-cover rounded-lg border border-gray-300"
+              class="w-16 h-16 object-cover rounded-lg border border-surface-300 dark:border-surface-700"
             />
             <div>
-              <h3 class="font-semibold text-gray-900">{{ item.producto.detalle }}</h3>
-              <p class="text-green-600 font-bold">{{ formatPrecio(item.producto.precio || item.producto.precio1) }}</p>
+              <h3 class="font-semibold text-surface-900 dark:text-surface-0">{{ item.producto.detalle }}</h3>
+              <p class="text-green-500 dark:text-green-400 font-bold">{{ formatPrecio(item.producto.precio || item.producto.precio1) }}</p>
             </div>
           </div>
           
           <!-- Controles de cantidad y eliminar -->
           <div class="flex items-center space-x-4">
             <!-- Control de cantidad con botones -->
-            <div class="flex items-center border border-primary/30 rounded-lg overflow-hidden bg-white">
+            <div class="flex items-center border border-primary/30 rounded-lg overflow-hidden bg-surface-0 dark:bg-surface-900">
               <button 
                 @click="decrementarCantidad(item)" 
                 :disabled="item.cantidad <= 1"
@@ -36,7 +36,7 @@
               >
                 <i class="pi pi-minus text-sm"></i>
               </button>
-              <span class="w-12 px-3 py-2 text-center text-black bg-primary/10 font-semibold">{{ item.cantidad }}</span>
+              <span class="w-12 px-3 py-2 text-center text-surface-900 dark:text-surface-0 bg-primary/10 font-semibold">{{ item.cantidad }}</span>
               <button 
                 @click="incrementarCantidad(item)" 
                 class="px-3 py-2 bg-primary/10 text-primary hover:bg-primary/20 transition-colors flex items-center justify-center"
@@ -48,7 +48,7 @@
             <!-- Botón eliminar -->
             <button 
               @click="removeFromCart(item.producto.id)" 
-              class="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-full transition"
+              class="p-2 text-red-500 hover:text-red-400 hover:bg-red-500/10 rounded-full transition"
               title="Eliminar producto"
             >
               <i class="pi pi-trash text-lg"></i>

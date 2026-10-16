@@ -1,341 +1,417 @@
 <script setup>
-function formatPrecio(valor) {
-  if (typeof valor !== 'number') valor = Number(valor)
-  if (isNaN(valor)) return ''
-  return valor.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
-}
 import config from '@/config';
 import { ProductService } from '@/service/ProductService';
 import { useCartStore } from '@/store/cart';
+import axios from 'axios';
 import Swal from 'sweetalert2';
-import { onMounted, reactive, ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-const products = ref([]);
-const options = ref(['list', 'grid']);
-const layout = ref('list');
-const cart = useCartStore()
-const searchTerm = ref('');
-const loading = ref(false);
-
-// Paginación
-const currentPage = ref(1);
-const lastPage = ref(1);
-
-async function cargarProductos(page = 1) {
-    loading.value = true;
-    try {
-        // Llamada a la API con paginación
-        const response = await ProductService.getProducts(page);
-        // Si la API retorna { data, current_page, last_page }
-        products.value = response.data || response;
-        currentPage.value = response.current_page || page;
-        lastPage.value = response.pagination.last_page || 1;
-    } catch (e) {
-        products.value = [];
-        currentPage.value = 1;
-        lastPage.value = 1;
-    } finally {
-        loading.value = false;
-    }
+function formatPrecio(valor) {
+  if (typeof valor !== 'number') valor = Number(valor);
+  if (isNaN(valor)) return '';
+  return valor.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
 }
 
-onMounted(() => {
-    cargarProductos();
-});
+function nombreRubro(cat) {
+  if (cat == null) return '';
+  if (typeof cat === 'string') return cat;
+  return cat.detalle || cat.rubro || cat.name || String(cat);
+}
+
+const products = ref([]);
+const rubros = ref([]);
+const cart = useCartStore();
+const searchTerm = ref('');
+const loading = ref(false);
+const currentPage = ref(1);
+const lastPage = ref(1);
+const route = useRoute();
+const router = useRouter();
+const categoriaActiva = ref(route.query.cat || null);
+const FAVORITOS_KEY = 'productosFavoritos';
+const favoritos = ref([]);
+const rubrosSlider = ref(null);
+
+function scrollRubros(dir) {
+  const el = rubrosSlider.value;
+  if (!el) return;
+  el.scrollBy({ left: dir * 240, behavior: 'smooth' });
+}
+
+async function cargarRubros() {
+  try {
+    const url = `${config.rubrosUrl.replace(/\/$/, '')}/${config.empresa_id}`;
+    const { data } = await axios.get(url);
+    rubros.value = data.data || data || [];
+  } catch {
+    rubros.value = [];
+  }
+}
+
+async function cargarProductos(page = 1) {
+  loading.value = true;
+  try {
+    const response = await ProductService.getProducts(page);
+    products.value = response.data || response;
+    currentPage.value = response.current_page || page;
+    lastPage.value = response.pagination?.last_page || 1;
+  } catch {
+    products.value = [];
+    currentPage.value = 1;
+    lastPage.value = 1;
+  } finally {
+    loading.value = false;
+  }
+}
 
 async function buscarProductos() {
   loading.value = true;
   try {
-    // Usar el valor de la categoría activa si existe
-    const categoria = categoriaActiva.value;
-    console.log('Buscando productos con término:', searchTerm.value, 'y categoría:', categoria);
-    
-    products.value = await ProductService.searchProducts(searchTerm.value, categoria);
-    // Cuando se busca, ocultar paginación
+    products.value = await ProductService.searchProducts(searchTerm.value, categoriaActiva.value);
     currentPage.value = 1;
     lastPage.value = 1;
-  } catch (e) {
+  } catch {
     products.value = [];
   } finally {
     loading.value = false;
   }
 }
 
-function getSeverity(product) {
-    switch (product.inventoryStatus) {
-        case 'INSTOCK':
-            return 'success';
-        case 'LOWSTOCK':
-            return 'warning';
-        case 'OUTOFSTOCK':
-            return 'danger';
-        default:
-            return null;
-    }
+async function filtrarPorCategoria(cat) {
+  categoriaActiva.value = cat;
+  loading.value = true;
+  try {
+    products.value = await ProductService.searchProducts(searchTerm.value || '', cat);
+    currentPage.value = 1;
+    lastPage.value = 1;
+  } catch {
+    products.value = [];
+  } finally {
+    loading.value = false;
+  }
+}
+
+function seleccionarRubro(cat) {
+  const nombre = nombreRubro(cat);
+  if (categoriaActiva.value === nombre) {
+    router.replace({ path: '/productos' });
+    return;
+  }
+  router.replace({ path: '/productos', query: { cat: nombre } });
 }
 
 function handleAddToCart(producto) {
-  cart.addToCart(producto)
-  // Mostrar el JSON del carrito actual en consola
-  console.log('Carrito para API:', JSON.stringify(cart.cartForApi, null, 2))
+  cart.addToCart(producto);
   Swal.fire({
     icon: 'success',
     title: '¡Producto agregado!',
     text: 'El producto fue añadido al carrito.',
     timer: 1200,
     showConfirmButton: false
-  })
+  });
 }
 
 function paginaAnterior() {
-  if (currentPage.value > 1) {
-    cargarProductos(currentPage.value - 1);
-  }
+  if (currentPage.value > 1) cargarProductos(currentPage.value - 1);
 }
 
 function paginaSiguiente() {
-  if (currentPage.value < lastPage.value) {
-    cargarProductos(currentPage.value + 1);
+  if (currentPage.value < lastPage.value) cargarProductos(currentPage.value + 1);
+}
+
+function getProductImage(item) {
+  if (item.imagen && typeof item.imagen === 'object') {
+    const urls = Object.values(item.imagen);
+    if (urls.length) return urls[0];
   }
+  return config.logo || '/favicon.ico';
 }
-
-// Estado reactivo para el índice de imagen de cada producto
-const imageIndexes = reactive({});
-
-function getProductImages(item) {
-    if (item.imagen && typeof item.imagen === 'object') {
-        const urls = Object.values(item.imagen);
-        if (urls.length > 0) return urls;
-    }
-    return [config.logo];
-}
-
-function getCurrentImage(item) {
-    const images = getProductImages(item);
-    if (!imageIndexes[item.id]) imageIndexes[item.id] = 0;
-    return images[imageIndexes[item.id]] || images[0];
-}
-
-function prevImage(item) {
-    const images = getProductImages(item);
-    if (!imageIndexes[item.id]) imageIndexes[item.id] = 0;
-    imageIndexes[item.id] = (imageIndexes[item.id] - 1 + images.length) % images.length;
-}
-
-function nextImage(item) {
-    const images = getProductImages(item);
-    if (!imageIndexes[item.id]) imageIndexes[item.id] = 0;
-    imageIndexes[item.id] = (imageIndexes[item.id] + 1) % images.length;
-}
-
-const route = useRoute();
-const router = useRouter();
-
-const categoriaActiva = ref(null);
-const articuloSeleccionado = ref(null);
-const detalleVisible = ref(false);
-
-onMounted(() => {
-    if (route.query.cat) {
-        filtrarPorCategoria(route.query.cat);
-    } else {
-        cargarProductos();
-    }
-});
-
-watch(
-  () => route.query.cat,
-  (nuevoCat) => {
-    if (nuevoCat) {
-      filtrarPorCategoria(nuevoCat);
-    } else {
-      cargarProductos();
-      categoriaActiva.value = null;
-    }
-  }
-);
-
-async function filtrarPorCategoria(cat) {
-    loading.value = true;
-    categoriaActiva.value = cat;
-    try {
-        products.value = await ProductService.searchProducts('', cat);
-        currentPage.value = 1;
-        lastPage.value = 1;
-    } catch (e) {
-        products.value = [];
-    } finally {
-        loading.value = false;
-    }
-}
-
-const limpiarCategoria = () => {
-  router.replace({
-    path: '/productos',
-    query: {}
-  });
-  categoriaActiva.value = null;
-};
 
 function mostrarDetalle(item) {
   router.push({ name: 'ArticuloDetalle', params: { id: item.id } });
 }
 
-// --- FAVORITOS ---
-const FAVORITOS_KEY = 'productosFavoritos'
-const favoritos = ref([])
-
 function cargarFavoritos() {
-  const saved = localStorage.getItem(FAVORITOS_KEY)
-  favoritos.value = saved ? JSON.parse(saved) : []
+  const saved = localStorage.getItem(FAVORITOS_KEY);
+  favoritos.value = saved ? JSON.parse(saved) : [];
 }
 
 function guardarFavoritos() {
-  localStorage.setItem(FAVORITOS_KEY, JSON.stringify(favoritos.value))
+  localStorage.setItem(FAVORITOS_KEY, JSON.stringify(favoritos.value));
 }
 
 function toggleFavorito(producto) {
-  let imagen = producto.imagen
+  let imagen = producto.imagen;
   if (!imagen || (typeof imagen === 'object' && Object.keys(imagen).length === 0)) {
-    imagen = config.logo
+    imagen = config.logo;
   }
-  const idx = favoritos.value.findIndex(f => f.id === producto.id)
-  if (idx !== -1) {
-    favoritos.value.splice(idx, 1)
-  } else {
-    favoritos.value.push({ id: producto.id, detalle: producto.detalle, marca: producto.marca, precio1: producto.precio1, imagen })
-  }
-  guardarFavoritos()
+  const idx = favoritos.value.findIndex((f) => f.id === producto.id);
+  if (idx !== -1) favoritos.value.splice(idx, 1);
+  else favoritos.value.push({ id: producto.id, detalle: producto.detalle, marca: producto.marca, precio1: producto.precio1, imagen });
+  guardarFavoritos();
 }
 
 function esFavorito(producto) {
-  return favoritos.value.some(f => f.id === producto.id)
+  return favoritos.value.some((f) => f.id === producto.id);
 }
 
+watch(
+  () => route.query.cat,
+  (nuevoCat) => {
+    if (nuevoCat) filtrarPorCategoria(nuevoCat);
+    else {
+      categoriaActiva.value = null;
+      if (searchTerm.value) buscarProductos();
+      else cargarProductos();
+    }
+  }
+);
+
 onMounted(() => {
-  cargarFavoritos()
+  cargarRubros();
+  cargarFavoritos();
+  if (route.query.cat) filtrarPorCategoria(route.query.cat);
+  else cargarProductos();
 });
 </script>
 
 <template>
-    <div class="flex flex-col">
-        <div class="card" id="productos-list-header">
-            <div class="flex flex-col md:flex-row justify-between items-center mb-4 gap-2 md:gap-0">
-                <form @submit.prevent="buscarProductos" class="flex gap-2 items-center w-full md:w-auto">
-                    <div class="relative w-full md:w-auto">
-                        <input v-model="searchTerm" type="text" placeholder="Buscar producto..." class="border-2 border-blue-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-200 transition rounded-full pl-12 py-2 pr-4 shadow-sm outline-none text-gray-700 placeholder-gray-400 bg-white w-full" />
-                        <button type="submit" class="absolute top-1/2 transform -translate-y-1/2 bg-blue-600 hover:bg-blue-700 text-white w-10 h-10 rounded-full flex items-center justify-center shadow transition disabled:opacity-50" style="left: -1px;" :disabled="loading">
-                            <i v-if="loading" class="pi pi-spin pi-spinner text-sm"></i>
-                            <i v-else class="pi pi-search text-sm"></i>
-                        </button>
-                    </div>
-                </form>
-                <div class="font-semibold text-xl flex items-center gap-2 w-full md:w-auto justify-end md:justify-start mt-2 md:mt-0">
-                  <span v-if="categoriaActiva" class="ml-2 text-blue-600 flex items-center gap-2">
-                    / {{ categoriaActiva }}
-                    <button @click="limpiarCategoria" class="ml-2 px-2 py-0.5 rounded bg-red-100 text-red-600 hover:bg-red-200 text-xs">x</button>
-                  </span>
-                </div>
-            </div>
-            <DataView :value="products" :layout="layout">
-                <template #header>
-                    <div class="flex justify-end">
-                        <SelectButton v-model="layout" :options="options" :allowEmpty="false">
-                            <template #option="{ option }">
-                                <i :class="[option === 'list' ? 'pi pi-bars' : 'pi pi-table']" />
-                            </template>
-                        </SelectButton>
-                    </div>
-                </template>
+  <div class="catalogo">
+    <form class="search" @submit.prevent="buscarProductos">
+      <i class="pi pi-search"></i>
+      <input v-model="searchTerm" type="search" placeholder="Buscar producto..." />
+    </form>
 
-
-                <template #list="slotProps">
-                    <div class="flex flex-col">
-                        <div v-for="(item, index) in slotProps.items" :key="index">
-                            <div class="flex flex-col sm:flex-row sm:items-center p-6 gap-4" :class="{ 'border-t border-surface': index !== 0 }">
-                                <div class="md:w-40 relative flex flex-col items-center gap-2 cursor-pointer" @click="mostrarDetalle(item)">
-                                    <div class="relative w-full flex items-center justify-center">
-                                        <button v-if="getProductImages(item).length > 1" @click.stop="prevImage(item)" class="absolute left-0 z-10 bg-white/80 hover:bg-white rounded-full p-1 shadow"><i class="pi pi-chevron-left"></i></button>
-                                        <img
-                                            class="block mx-auto rounded w-full"
-                                            :src="getCurrentImage(item)"
-                                            :alt="item.detalle"
-                                        />
-                                        <button v-if="getProductImages(item).length > 1" @click.stop="nextImage(item)" class="absolute right-0 z-10 bg-white/80 hover:bg-white rounded-full p-1 shadow"><i class="pi pi-chevron-right"></i></button>
-                                    </div>
-                                    <div v-if="getProductImages(item).length > 1" class="flex justify-center gap-1 mt-1">
-                                        <span v-for="(img, idx) in getProductImages(item)" :key="idx" class="w-2 h-2 rounded-full" :class="imageIndexes[item.id] === idx ? 'bg-blue-600' : 'bg-gray-300'"></span>
-                                    </div>
-                                </div>
-                                <div class="flex flex-col md:flex-row justify-between md:items-center flex-1 gap-6 cursor-pointer" @click="mostrarDetalle(item)">
-                                    <div class="flex flex-row md:flex-col justify-between items-start gap-2">
-                                        <div>
-                                            <span class="font-medium text-surface-500 dark:text-surface-400 text-sm">{{ item.rubro }}</span>
-                                            <div class="text-lg font-medium mt-2">{{ item.detalle }}</div>
-                                        </div>
-                                    </div>
-                                    <div class="flex flex-col md:items-end gap-8">
-                                        <span class="text-xl font-semibold">{{ formatPrecio(item.precio1) }}</span>
-                                        <div class="flex flex-row-reverse md:flex-row gap-2">
-                                            <Button icon="pi pi-heart" outlined :class="esFavorito(item) ? 'text-red-500 border-red-400' : ''" @click.stop="toggleFavorito(item)" :label="esFavorito(item) ? 'Quitar favorito' : 'Favorito'" />
-                                            <Button icon="pi pi-shopping-cart" label="Comprar" :disabled="false" class="flex-auto md:flex-initial whitespace-nowrap" @click.stop="handleAddToCart(item)" ></Button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </template>
-
-
-                <template #grid="slotProps">
-                    <div class="grid grid-cols-12 gap-4">
-                        <div v-for="(item, index) in slotProps.items" :key="index" class="col-span-12 sm:col-span-6 lg:col-span-4 p-2">
-                            <div class="p-6 border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 rounded flex flex-col cursor-pointer" @click="mostrarDetalle(item)">
-                                <div class="bg-surface-50 flex justify-center rounded p-4">
-                                    <div class="relative mx-auto flex flex-col items-center gap-2">
-                                        <div class="relative w-full flex items-center justify-center">
-                                            <button v-if="getProductImages(item).length > 1" @click.stop="prevImage(item)" class="absolute left-0 z-10 bg-white/80 hover:bg-white rounded-full p-1 shadow"><i class="pi pi-chevron-left"></i></button>
-                                            <img
-                                                class="rounded object-cover"
-                                                :src="getCurrentImage(item)"
-                                                :alt="item.detalle"
-                                                style="width: 250px; height: 200px;"
-                                            />
-                                            <button v-if="getProductImages(item).length > 1" @click.stop="nextImage(item)" class="absolute right-0 z-10 bg-white/80 hover:bg-white rounded-full p-1 shadow"><i class="pi pi-chevron-right"></i></button>
-                                        </div>
-                                        <div v-if="getProductImages(item).length > 1" class="flex justify-center gap-1 mt-1">
-                                            <span v-for="(img, idx) in getProductImages(item)" :key="idx" class="w-2 h-2 rounded-full" :class="imageIndexes[item.id] === idx ? 'bg-blue-600' : 'bg-gray-300'" />
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="pt-6">
-                                    <div class="flex flex-row justify-between items-start gap-2">
-                                        <div>
-                                            <span class="font-medium text-surface-500 dark:text-surface-400 text-sm">{{ item.marca }}</span>
-                                            <div class="text-lg font-medium mt-1">{{ item.detalle }}</div>
-                                        </div>
-                                    </div>
-                                    <div class="flex flex-col gap-6 mt-6">
-                                        <span class="text-2xl font-semibold">{{ formatPrecio(item.precio1) }}</span>
-                                        <div class="flex gap-2">
-                                            <Button icon="pi pi-shopping-cart" label="Comprar" :disabled="false" class="flex-auto whitespace-nowrap" @click.stop="handleAddToCart(item)" ></Button>
-                                            <Button icon="pi pi-heart" outlined></Button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </template>
-            </DataView>
-            <!-- Controles de paginación -->
-            <div v-if="lastPage > 1" class="flex justify-center items-center gap-4 mt-6">
-                <Button @click="paginaAnterior" :disabled="currentPage === 1" class="px-4 py-2 rounded bg-gray-200 hover:bg-gray-300 disabled:opacity-50">Anterior</Button>
-                <span>Página {{ currentPage }} de {{ lastPage }}</span>
-                <Button @click="paginaSiguiente" :disabled="currentPage === lastPage" class="px-4 py-2 rounded bg-gray-200 hover:bg-gray-300 disabled:opacity-50">Siguiente</Button>
-            </div>
-        </div>
+    <div class="rubros-wrap">
+      <button class="rubro-flecha" type="button" @click="scrollRubros(-1)" aria-label="Anterior">
+        <i class="pi pi-chevron-left"></i>
+      </button>
+      <div ref="rubrosSlider" class="rubros">
+        <button
+          class="rubro"
+          :class="{ active: !categoriaActiva }"
+          type="button"
+          @click="router.replace({ path: '/productos' })"
+        >
+          Todos
+        </button>
+        <button
+          v-for="cat in rubros"
+          :key="nombreRubro(cat)"
+          class="rubro"
+          :class="{ active: categoriaActiva === nombreRubro(cat) }"
+          type="button"
+          @click="seleccionarRubro(cat)"
+        >
+          {{ nombreRubro(cat) }}
+        </button>
+      </div>
+      <button class="rubro-flecha" type="button" @click="scrollRubros(1)" aria-label="Siguiente">
+        <i class="pi pi-chevron-right"></i>
+      </button>
     </div>
+
+    <div v-if="loading" class="estado">Cargando productos...</div>
+    <div v-else-if="!products.length" class="estado">No se encontraron productos.</div>
+
+    <div v-else class="lista">
+      <article
+        v-for="item in products"
+        :key="item.id"
+        class="card-prod"
+        @click="mostrarDetalle(item)"
+      >
+        <div class="info">
+          <h3>{{ item.detalle }}</h3>
+          <p>{{ item.comentarioTienda || item.marca || item.rubro }}</p>
+          <strong>{{ formatPrecio(item.precio1) }}</strong>
+        </div>
+        <div class="media">
+          <img :src="getProductImage(item)" :alt="item.detalle" />
+          <button class="fav" type="button" @click.stop="toggleFavorito(item)">
+            <i :class="esFavorito(item) ? 'pi pi-heart-fill' : 'pi pi-heart'"></i>
+          </button>
+          <button class="add" type="button" @click.stop="handleAddToCart(item)">+</button>
+        </div>
+      </article>
+    </div>
+
+    <div v-if="lastPage > 1 && !categoriaActiva && !searchTerm" class="pager">
+      <button type="button" :disabled="currentPage === 1" @click="paginaAnterior">Anterior</button>
+      <span>{{ currentPage }} / {{ lastPage }}</span>
+      <button type="button" :disabled="currentPage === lastPage" @click="paginaSiguiente">Siguiente</button>
+    </div>
+  </div>
 </template>
+
+<style scoped>
+.catalogo {
+  padding-bottom: 32px;
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 16px 8px;
+  background: #1a2a22;
+  border-radius: 999px;
+  padding: 10px 14px;
+}
+.search i { color: #9cb3a6; }
+.search input {
+  border: 0;
+  outline: none;
+  background: transparent;
+  width: 100%;
+  font-size: 15px;
+  color: #e8eee9;
+}
+.rubros-wrap {
+  display: flex;
+  align-items: stretch;
+  position: sticky;
+  top: 64px;
+  z-index: 15;
+  background: #121a16;
+  border-bottom: 1px solid #1f3329;
+}
+.rubro-flecha {
+  flex: 0 0 auto;
+  width: 36px;
+  border: 0;
+  background: #121a16;
+  color: #7a9488;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 16;
+}
+.rubro-flecha:hover { color: #4ade80; }
+.rubros {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  flex: 1;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+}
+.rubros::-webkit-scrollbar { display: none; }
+.rubro {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  padding: 12px 12px 10px;
+  font-weight: 700;
+  font-size: 13px;
+  color: #7a9488;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rubro.active {
+  color: #4ade80;
+  border-bottom-color: #22c55e;
+}
+.estado {
+  text-align: center;
+  color: #9cb3a6;
+  padding: 40px 16px;
+}
+.lista {
+  display: flex;
+  flex-direction: column;
+}
+.card-prod {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid #1f3329;
+  cursor: pointer;
+}
+.info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.info h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #e8eee9;
+}
+.info p {
+  margin: 0;
+  font-size: 13px;
+  color: #9cb3a6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.info strong {
+  margin-top: auto;
+  color: #4ade80;
+  font-size: 16px;
+}
+.media {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex: 0 0 112px;
+}
+.media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #1a2a22;
+}
+.fav {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #0f1c16;
+  color: #4ade80;
+  cursor: pointer;
+}
+.add {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: #22c55e;
+  color: #052e16;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 20px;
+}
+.pager button {
+  border: 0;
+  background: #1a2a22;
+  color: #e8eee9;
+  padding: 8px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.pager button:disabled { opacity: 0.4; }
+</style>

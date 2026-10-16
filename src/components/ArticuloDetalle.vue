@@ -21,6 +21,10 @@ const labels = config.precioLabels;
 const cantidad = ref(1);
 const precioSeleccionado = ref('precio1'); // Por defecto selecciona el primer precio
 
+const comentarios = ref([]);
+const nuevoComentario = ref('');
+const enviandoComentario = ref(false);
+
 onMounted(async () => {
   loading.value = true;
   error.value = '';
@@ -30,12 +34,53 @@ onMounted(async () => {
     const response = await axios.get(url);
     articulo.value = response.data.data || response.data;
     console.log('Artículo cargado:', articulo.value);
+    await cargarComentarios();
   } catch (e) {
     error.value = 'No se pudo cargar el artículo';
   } finally {
     loading.value = false;
   }
 });
+
+async function cargarComentarios() {
+  const id = route.params.id;
+  try {
+    const url = `${config.apiUrl}/inventarios/${config.empresa_id}/articulo/${id}/comentarios`;
+    const response = await axios.get(url);
+    comentarios.value = response.data.data || [];
+  } catch (e) {
+    comentarios.value = [];
+  }
+}
+
+async function enviarComentario() {
+  const texto = nuevoComentario.value.trim();
+  if (!texto) return;
+  enviandoComentario.value = true;
+  try {
+    const id = route.params.id;
+    const url = `${config.apiUrl}/inventarios/${config.empresa_id}/articulo/${id}/comentarios`;
+    const response = await axios.post(url, { comentario: texto });
+    const creado = response.data.data;
+    comentarios.value.unshift(creado);
+    nuevoComentario.value = '';
+    Swal.fire({
+      title: 'Comentario enviado',
+      icon: 'success',
+      timer: 1500,
+      showConfirmButton: false
+    });
+  } catch (e) {
+    Swal.fire('Error', 'No se pudo enviar el comentario', 'error');
+  } finally {
+    enviandoComentario.value = false;
+  }
+}
+
+function formatFecha(fecha) {
+  if (!fecha) return '';
+  return new Date(fecha).toLocaleString('es-AR');
+}
 
 onUnmounted(() => {
   articulo.value = null;
@@ -133,7 +178,7 @@ console.log('stocks', stockDisponible.value);
         <div class="flex-1 flex flex-col gap-4">
           <h2 class="text-3xl font-extrabold mb-2 text-primary flex items-center gap-2">
             {{ articulo.detalle }}
-            <span class="ml-2 px-2 py-1 rounded bg-primary/10 text-primary text-xs font-semibold">CODIGO: {{ articulo.codigo }}</span>
+            <span class="ml-2 text-primary text-xs font-semibold">CODIGO: {{ articulo.codigo }}</span>
           </h2>
           <div class="mb-2 text-primary/80 whitespace-pre-line text-lg">
             <span class="font-semibold">Descripción:</span>
@@ -169,11 +214,11 @@ console.log('stocks', stockDisponible.value);
           <div class="flex flex-col gap-2">
             <div class="flex items-center gap-2">
               <span class="font-semibold text-primary">Código:</span>
-              <span class="bg-surface-200 text-primary px-2 py-1 rounded text-sm font-mono">{{ articulo.codigo }}</span>
+              <span class="text-primary text-sm font-mono">{{ articulo.codigo }}</span>
             </div>
             <div class="flex items-center gap-3 mt-2">
               <!-- Control de cantidad con botones laterales -->
-              <div class="flex items-center border border-primary/30 rounded-lg overflow-hidden bg-white">
+              <div class="flex items-center border border-primary/30 rounded-lg overflow-hidden bg-surface-0 dark:bg-surface-900">
                 <button 
                   @click="decrementarCantidad" 
                   :disabled="cantidad <= 1"
@@ -186,7 +231,7 @@ console.log('stocks', stockDisponible.value);
                   v-model.number="cantidad" 
                   min="1" 
                   :max="stockDisponible.length ? stockDisponible[0].stock : 99" 
-                  class="w-16 px-3 py-2 text-center text-black border-none focus:outline-none bg-primary/10" 
+                  class="w-16 px-3 py-2 text-center text-surface-900 dark:text-surface-0 border-none focus:outline-none bg-primary/10" 
                   readonly
                 />
                 <button 
@@ -251,6 +296,42 @@ console.log('stocks', stockDisponible.value);
             <span class="text-3xl font-bold" :class="precioSeleccionado === 'precio3' ? 'text-success' : 'text-primary'">{{ formatPrecio(articulo.precio3) }}</span>
           </div>
         </div>
+      </div>
+
+      <!-- Separador visual -->
+      <hr class="border-t-2 border-primary/20 my-6" />
+
+      <!-- Sección de comentarios -->
+      <div class="mt-8 max-w-2xl mx-auto">
+        <h3 class="text-2xl font-bold text-primary mb-6 flex items-center gap-2">
+          <i class="pi pi-comments"></i> Comentarios
+        </h3>
+
+        <div class="flex flex-col gap-2 mb-6">
+          <textarea
+            v-model="nuevoComentario"
+            rows="3"
+            placeholder="Escribe tu comentario..."
+            class="w-full px-4 py-3 rounded-lg border border-surface-300 bg-surface-0 dark:bg-surface-900 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+          ></textarea>
+          <div class="flex justify-end">
+            <button
+              @click="enviarComentario"
+              :disabled="enviandoComentario || !nuevoComentario.trim()"
+              class="px-4 py-2 rounded-full bg-primary text-white font-semibold hover:bg-primary/80 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            >
+              <i class="pi pi-send"></i> Enviar comentario
+            </button>
+          </div>
+        </div>
+
+        <div v-if="comentarios.length" class="flex flex-col gap-4">
+          <div v-for="c in comentarios" :key="c.id" class="rounded-lg shadow p-4 bg-surface-card border border-surface-300/50">
+            <p class="text-surface-content whitespace-pre-line">{{ c.comentario }}</p>
+            <span class="text-xs text-muted-color mt-2 block">{{ formatFecha(c.fecha) }}</span>
+          </div>
+        </div>
+        <p v-else class="text-center text-muted-color py-4">Aún no hay comentarios. ¡Sé el primero en comentar!</p>
       </div>
     </div>
   </div>

@@ -36,7 +36,6 @@ import { onMounted, onUnmounted, ref } from 'vue';
 const slides = ref([]);
 const current = ref(0);
 let interval = null;
-const empresa = ref(null);
 
 function next() {
   current.value = (current.value + 1) % slides.value.length;
@@ -74,11 +73,6 @@ onMounted(async () => {
       image: a.imagen && typeof a.imagen === 'object' ? Object.values(a.imagen)[0] : config.logo,
       link: `/articulo/${a.id}`
     }));
-    // Consultar datos de la empresa
-    const empresaUrl = `${config.apiUrl}/empresa/${config.empresa_id}`;
-    const empresaResp = await axios.get(empresaUrl);
-    empresa.value = empresaResp.data.data || empresaResp.data;
-    console.log('Empresa cargada:', empresa.value);
     startAutoplay();
   } catch (e) {
     slides.value = [];

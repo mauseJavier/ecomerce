@@ -1,4 +1,5 @@
 import AppLayout from '@/layout/AppLayout.vue';
+import ShopLayout from '@/layout/ShopLayout.vue';
 import { createRouter, createWebHistory } from 'vue-router';
 
 const router = createRouter({
@@ -12,18 +13,45 @@ const router = createRouter({
         },
         {
             path: '/',
-            component: AppLayout,
+            name: 'Home',
+            component: () => import('@/components/HomePage.vue')
+        },
+        {
+            path: '/',
+            component: ShopLayout,
             children: [
-                {
-                    path: '/',
-                    name: 'Home',
-                    component: () => import('@/components/HomePage.vue')
-                },
                 {
                     path: '/productos',
                     name: 'Productos',
                     component: () => import('@/views/uikit/ListDoc.vue')
                 },
+                {
+                    path: '/carrito',
+                    name: 'carrito',
+                    component: () => import('@/views/pages/Cart.vue')
+                },
+                {
+                    path: '/checkout',
+                    name: 'checkout',
+                    component: () => import('@/views/pages/Checkout.vue')
+                },
+                {
+                    path: '/articulo/:id',
+                    name: 'ArticuloDetalle',
+                    component: () => import('@/components/ArticuloDetalle.vue'),
+                    props: true
+                },
+                {
+                    path: '/favoritos',
+                    name: 'Favoritos',
+                    component: () => import('@/components/FavoritosWidget.vue')
+                }
+            ]
+        },
+        {
+            path: '/',
+            component: AppLayout,
+            children: [
                 {
                     path: '/uikit/formlayout',
                     name: 'formlayout',
@@ -115,27 +143,6 @@ const router = createRouter({
                     path: '/documentation',
                     name: 'documentation',
                     component: () => import('@/views/pages/Documentation.vue')
-                },
-                {
-                    path: '/carrito',
-                    name: 'carrito',
-                    component: () => import('@/views/pages/Cart.vue')
-                },
-                {
-                    path: '/checkout',
-                    name: 'checkout',
-                    component: () => import('@/views/pages/Checkout.vue')
-                },
-                {
-                    path: '/articulo/:id',
-                    name: 'ArticuloDetalle',
-                    component: () => import('@/components/ArticuloDetalle.vue'),
-                    props: true
-                },
-                {
-                    path: '/favoritos',
-                    name: 'Favoritos',
-                    component: () => import('@/components/FavoritosWidget.vue')
                 }
             ]
         },

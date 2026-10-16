@@ -6,7 +6,7 @@ const layoutConfig = reactive({
     preset: 'Aura',
     primary: defaultPrimary,
     surface: defaultSurface,
-    darkTheme: false,
+    darkTheme: true,
     menuMode: 'static'
 });
 
@@ -28,7 +28,7 @@ const savedDark = localStorage.getItem(DARK_MODE_KEY);
 if (savedDark !== null) {
     layoutConfig.darkTheme = savedDark === 'true';
 } else {
-    const defaultTheme = import.meta.env.VITE_DEFAULT_THEME || 'light';
+    const defaultTheme = import.meta.env.VITE_DEFAULT_THEME || 'dark';
     layoutConfig.darkTheme = defaultTheme === 'dark';
 }
 if (layoutConfig.darkTheme) {

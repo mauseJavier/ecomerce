@@ -12,7 +12,7 @@ Este proyecto es una plantilla de e-commerce reutilizable basada en Vue.js y Vit
    git clone https://github.com/mauseJavier/ecomerce.git
    cd sakai-vue
    ```
-2. Edita el archivo `src/config.js` para personalizar los datos de tu empresa (nombre, empresa_id, apiToken, etc).
+2. Edita el archivo `src/config.js` para personalizar los datos de tu empresa (nombre, empresa_id, etc).
 
 ## Uso en Desarrollo (Docker Compose)
 
