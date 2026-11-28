@@ -1,0 +1,586 @@
+# API pública LLFactura para ecommerce
+
+Referencia de las rutas **públicas** (sin token) que consume la tienda/ecommerce.
+
+- **Base URL producción:** `https://api.tudominio.com`
+- **Base URL local:** `http://localhost:2222`
+- **Formato:** JSON
+- **Autenticación:** ninguna de estas rutas requiere token
+- **CORS:** `Access-Control-Allow-Origin: *`
+
+> En los ejemplos se usa `empresa_id = 30`. Reemplazalo por el ID de la empresa de la tienda.
+
+---
+
+## Resumen de rutas
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/api/empresa/{id?}` | Datos de la empresa, logo y nombres de precios |
+| GET | `/api/inventarios/{empresa_id}` | Catálogo publicado (con paginación opcional) |
+| GET | `/api/inventarios/{empresa_id}/buscar` | Buscar por texto o rubro |
+| GET | `/api/inventarios/{empresa_id}/articulos` | Destacados / limitados |
+| GET | `/api/inventarios/{empresa_id}/articulo/{id}` | Detalle de un artículo + stock |
+| GET | `/api/inventarios/{empresa_id}/articulo/{articulo_id}/imagen/{index}` | Imagen del artículo |
+| GET | `/api/rubros/{empresa_id}` | Lista de rubros |
+| GET | `/api/promociones/{empresa_id}` | Promociones activas |
+| GET | `/api/promociones/{empresa_id}/{promocion_id}` | Detalle de promoción |
+| GET | `/api/promociones/{empresa_id}/producto/{codigo_producto}` | Promociones de un producto |
+| POST | `/api/promociones/{empresa_id}/simular` | Simular descuento |
+| GET | `/api/promociones/{empresa_id}/{promocion_id}/imagen` | Imagen de promoción |
+
+---
+
+## 1. Empresa
+
+`GET /api/empresa/30`
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": 30,
+    "razonSocial": "Empresa Demo",
+    "telefono": "2994000000",
+    "correo": "tienda@empresa.com",
+    "domicilio": "Calle 123, Zapala",
+    "cuit": 20123456789,
+    "logo": null,
+    "paginaEmpresa": "https://tienda.empresa.com",
+    "aliasTransferencia": "empresa.demo",
+    "delivery": false,
+    "importe-delivery": null,
+    "redes": { "facebook": null, "instagram": null, "whatsapp": null },
+    "precio1Nombre": "Minorista",
+    "precio2Nombre": "Mayorista",
+    "precio3Nombre": "Distribuidor",
+    "logo_url": "https://api.tudominio.com/storage/20123456789/Empresa%20Demo/logo/logo.png",
+    "pagina_Empresa": "https://tienda.empresa.com",
+    "nombres_precios": ["Minorista", "Mayorista", "Distribuidor"]
+  }
+}
+```
+
+`GET /api/empresa` (sin id) devuelve lo mismo, pero `data` es un array de todas las empresas, en orden aleatorio.
+
+Notas:
+
+- `logo_url`: `null` si la empresa no tiene logo cargado. La URL respeta el esquema de la request (`http`/`https`) y viene con cada segmento URL-encodeado (por ejemplo, los espacios salen como `%20`).
+- `nombres_precios`: nombres configurables de Precio 1, 2 y 3 (los de `/inventario` → "Nombres de Precios").
+- `redes`: objeto o `null`.
+- `pagina_Empresa` cae a `https://tienda.llfactura.com` solo si `paginaEmpresa` es `null`; si es `""` devuelve `""`.
+- `cuit` viene como número.
+
+---
+
+## 2. Catálogo
+
+`GET /api/inventarios/30`
+
+Parámetros opcionales:
+
+- `per_page` y `page`: **solo pagina si se envían los dos juntos**.
+
+`GET /api/inventarios/30?per_page=2&page=1`
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 320775,
+      "codigo": "9980136",
+      "codigoInterno": null,
+      "detalle": "CINCHA AMARRE C/CRIQUE 700Kg",
+      "precio1": 37000,
+      "precio2": 0,
+      "precio3": 0,
+      "porcentaje": 0,
+      "iva": 21,
+      "ivaIncluido": 0,
+      "rubro": "HERRAMIENTA",
+      "proveedor": "General",
+      "marca": "General",
+      "usuario": "Sucursal",
+      "pesable": "no",
+      "controlStock": "si",
+      "stockMinimo": null,
+      "articuloDestacado": 0,
+      "publicarTienda": 1,
+      "publicarCarta": 0,
+      "comentarioTienda": "Sin Comentario",
+      "imagen": [],
+      "empresa_id": 30,
+      "favorito": 0,
+      "created_at": "2025-11-22T13:55:56.000000Z",
+      "updated_at": "2026-11-18T13:51:37.000000Z",
+      "precio1Nombre": "Precio 1",
+      "precio2Nombre": "Precio 2",
+      "precio3Nombre": "Precio 3"
+    }
+  ],
+  "pagination": {
+    "current_page": 1,
+    "per_page": 2,
+    "total": 5,
+    "last_page": 3
+  }
+}
+```
+
+Campos del artículo:
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | int | ID del artículo |
+| `codigo` | string | Código de barras / código principal |
+| `codigoInterno` | string/null | Código interno |
+| `detalle` | string | Nombre del producto |
+| `precio1` / `precio2` / `precio3` | number | Los 3 precios |
+| `precio1Nombre` / `precio2Nombre` / `precio3Nombre` | string | Rótulo de cada precio |
+| `porcentaje` | number | Porcentaje de ganancia |
+| `iva` | number | Alícuota |
+| `ivaIncluido` | 0/1 | Si el precio incluye IVA |
+| `rubro`, `proveedor`, `marca` | string/null | |
+| `pesable` | `"si"` / `"no"` / `"plu"` | |
+| `controlStock` | `"si"` / `"no"` | |
+| `stockMinimo` | number/null | |
+| `articuloDestacado` | 0/1 | |
+| `publicarTienda` | 0/1 | |
+| `publicarCarta` | 0/1 | |
+| `comentarioTienda` | string/null | Palabras clave / comentario |
+| `imagen` | array\<string\> | URLs de imágenes (vacío si no tiene) |
+| `favorito` | 0/1 | |
+| `created_at`, `updated_at` | ISO 8601 | |
+
+Importante:
+
+- Solo devuelve artículos con `publicarTienda = 1`.
+- Ordenado por `updated_at` descendente.
+- **No devuelve `costo`**.
+- `imagen` siempre es array, aunque tenga 0 o 1 elemento.
+
+---
+
+## 3. Buscar
+
+`GET /api/inventarios/30/buscar?q=CINCHA`
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 320775,
+      "codigo": "9980136",
+      "detalle": "CINCHA AMARRE C/CRIQUE 700Kg",
+      "precio1": 37000,
+      "precio2": 0,
+      "precio3": 0,
+      "imagen": [],
+      "precio1Nombre": "Precio 1",
+      "precio2Nombre": "Precio 2",
+      "precio3Nombre": "Precio 3"
+    }
+  ]
+}
+```
+
+Parámetros:
+
+- `q`: busca en `detalle`, `codigo`, `comentarioTienda` y `rubro`.
+- `cat`: filtra por rubro.
+
+Comportamiento:
+
+- `?q=texto`
+- `?cat=RUBRO`
+- `?q=texto&cat=RUBRO`
+- Sin `q` y sin `cat` → devuelve todo el catálogo publicado (igual que `/api/inventarios/{empresa_id}`).
+- **No busca por `codigoInterno`**.
+- No trae paginación.
+
+---
+
+## 4. Artículos destacados / limitados
+
+`GET /api/inventarios/30/articulos?destacados=1&limit=10`
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 320775,
+      "codigo": "9980136",
+      "detalle": "CINCHA AMARRE C/CRIQUE 700Kg",
+      "precio1": 37000,
+      "articuloDestacado": 1,
+      "imagen": [],
+      "precio1Nombre": "Precio 1",
+      "precio2Nombre": "Precio 2",
+      "precio3Nombre": "Precio 3"
+    }
+  ]
+}
+```
+
+Parámetros:
+
+- `destacados=1`: solo artículos con `articuloDestacado = 1`.
+- `limit`: cantidad (default `10`).
+
+---
+
+## 5. Detalle de artículo + stock
+
+`GET /api/inventarios/30/articulo/320775`
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": 320775,
+    "codigo": "9980136",
+    "codigoInterno": null,
+    "detalle": "CINCHA AMARRE C/CRIQUE 700Kg",
+    "precio1": 37000,
+    "precio2": 0,
+    "precio3": 0,
+    "porcentaje": 0,
+    "iva": 21,
+    "ivaIncluido": 0,
+    "rubro": "HERRAMIENTA",
+    "proveedor": "General",
+    "marca": "General",
+    "pesable": "no",
+    "controlStock": "si",
+    "articuloDestacado": 0,
+    "publicarTienda": 1,
+    "comentarioTienda": "Sin Comentario",
+    "imagen": [
+      "https://api.tudominio.com/api/inventarios/30/articulo/320775/imagen/0?v=6cd90524e41516c5014ce19a0cda952b"
+    ],
+    "empresa_id": 30,
+    "precio1Nombre": "Precio 1",
+    "precio2Nombre": "Precio 2",
+    "precio3Nombre": "Precio 3",
+    "stocks": [
+      {
+        "deposito_id": 33,
+        "deposito_nombre": "Las Lajas",
+        "stock": 0,
+        "detalle": "CINCHA AMARRE C/CRIQUE 700Kg",
+        "talleColor": " ",
+        "talle": "",
+        "color": "",
+        "updated_at": "2026-11-18T13:52:39.000000Z"
+      },
+      {
+        "deposito_id": 34,
+        "deposito_nombre": "Zapala",
+        "stock": 0,
+        "detalle": "CINCHA AMARRE C/CRIQUE 700Kg",
+        "talleColor": " ",
+        "talle": "",
+        "color": "",
+        "updated_at": "2026-10-19T13:30:08.000000Z"
+      }
+    ]
+  }
+}
+```
+
+Notas:
+
+- Este endpoint **no filtra por `publicarTienda`**: se puede consultar cualquier artículo por ID.
+- `stock` es el saldo vigente del depósito. Puede ser `0` o negativo.
+- Si la empresa tiene `modoSistema = "tienda"`, `stocks` viene agrupado por depósito + talle + color.
+
+---
+
+## 6. Imagen de artículo
+
+`GET /api/inventarios/{empresa_id}/articulo/{articulo_id}/imagen/{index}`
+
+- Responde `302` a Cloudinary si la imagen está ahí.
+- Responde `200` con el binario (`Content-Type` de la imagen) si está en S3/Garage.
+- `404` si el artículo o la imagen no existen.
+
+No devuelve JSON.
+
+---
+
+## 7. Rubros
+
+`GET /api/rubros/30`
+
+```json
+{
+  "success": true,
+  "data": [
+    "BOMBA DE AGUA",
+    "ELECTRICIDAD",
+    "HERRAMIENTA",
+    "LUBRICANTE",
+    "RODAMIENTOS"
+  ]
+}
+```
+
+Notas:
+
+- Salen de la tabla `rubros` de la empresa, ordenados alfabéticamente.
+- No necesariamente coinciden 1:1 con los `rubro` de los artículos publicados.
+
+---
+
+## 8. Promociones activas
+
+`GET /api/promociones/30`
+
+```json
+{
+  "success": true,
+  "total": 1,
+  "promociones": [
+    {
+      "id": 185,
+      "nombre": "10% en bebidas",
+      "descripcion": "Descuento en bebidas seleccionadas",
+      "imagen": null,
+      "imagen_publica": null,
+      "tipo": "porcentaje_descuento",
+      "tipo_legible": "Descuento Porcentual",
+      "valor": "10.00",
+      "precio": null,
+      "acumulable": false,
+      "prioridad": 5,
+      "vigencia": {
+        "fecha_inicio": "2026-10-09",
+        "fecha_fin": "2026-12-31",
+        "dias_vigentes": 33.11
+      },
+      "horario": {
+        "hora_inicio": null,
+        "hora_fin": null,
+        "dias_semana": []
+      },
+      "limites": {
+        "limite_usos": null,
+        "usos_actuales": 0,
+        "usos_disponibles": null
+      },
+      "detalle": {
+        "descuento_porcentaje": "10.00",
+        "descripcion": "10.00% de descuento"
+      },
+      "productos": [
+        {
+          "id": 148249,
+          "codigo": "7791813888376",
+          "detalle": "Pepsi lata 354ml",
+          "precio1": 2600.13,
+          "precio2": 3900.2,
+          "precio3": 5200.26,
+          "precio1Nombre": "Precio 1",
+          "precio2Nombre": "Precio 2",
+          "precio3Nombre": "Precio 3"
+        }
+      ]
+    }
+  ]
+}
+```
+
+`detalle` cambia según `tipo`:
+
+| `tipo` | `detalle` |
+|---|---|
+| `porcentaje_descuento` | `{ descuento_porcentaje, descripcion }` |
+| `precio_fijo` | `{ precio_fijo, descripcion }` |
+| `2x1` / `3x2` | `{ cantidad_requerida, cantidad_paga, descripcion }` |
+| `cantidad_minima` | `{ cantidad_minima, descuento_porcentaje, descripcion }` |
+| `combo` | `{ precio_combo, productos, total_productos, descripcion }` |
+
+Notas:
+
+- `valor` viene como **string decimal** (`"10.00"`), no número.
+- `precio` puede ser `null` o number.
+- `dias_vigentes` viene con decimales largos; redondealo.
+- Para `combo`, **no** existe el array `productos` en el nivel superior.
+- Solo devuelve promociones activas, dentro de fechas, horario y con usos disponibles.
+
+---
+
+## 9. Detalle de promoción
+
+`GET /api/promociones/30/185`
+
+```json
+{
+  "success": true,
+  "promocion": {
+    "id": 185,
+    "nombre": "10% en bebidas",
+    "tipo": "porcentaje_descuento",
+    "valor": "10.00",
+    "precio": null,
+    "vigencia": {
+      "fecha_inicio": "2026-10-09",
+      "fecha_fin": "2026-12-31",
+      "dias_vigentes": 33.11
+    },
+    "detalle": {
+      "descuento_porcentaje": "10.00",
+      "descripcion": "10.00% de descuento"
+    },
+    "productos": [],
+    "estado": {
+      "activa": true,
+      "aplicable_ahora": true,
+      "puede_usarse": true,
+      "disponible": true
+    }
+  }
+}
+```
+
+Es el mismo objeto que en el listado, más el campo `estado`.
+
+---
+
+## 10. Promociones por producto
+
+`GET /api/promociones/30/producto/7791813888376`
+
+```json
+{
+  "success": true,
+  "codigo_producto": "7791813888376",
+  "total": 1,
+  "promociones": [
+    {
+      "id": 185,
+      "nombre": "10% en bebidas",
+      "tipo": "porcentaje_descuento",
+      "valor": "10.00",
+      "detalle": {
+        "descuento_porcentaje": "10.00",
+        "descripcion": "10.00% de descuento"
+      }
+    }
+  ]
+}
+```
+
+Si no hay promociones: `promociones: []` y `total: 0`.
+
+---
+
+## 11. Simular promoción
+
+`POST /api/promociones/30/simular`
+
+Body:
+
+```json
+{
+  "codigo_producto": "7791813888376",
+  "precio": 2600.13,
+  "cantidad": 2
+}
+```
+
+Con promoción aplicada:
+
+```json
+{
+  "success": true,
+  "promocion_aplicada": "10% en bebidas",
+  "tipo_promocion": "porcentaje_descuento",
+  "precio_original": 2600.13,
+  "precio_final": 2340.12,
+  "descuento_unitario": 260.01,
+  "cantidad_original": 2,
+  "cantidad_cobrar": 2,
+  "total_original": 5200.26,
+  "total_final": 4680.24,
+  "ahorro_total": 520.02,
+  "porcentaje_ahorro": 10
+}
+```
+
+Sin promociones aplicables:
+
+```json
+{
+  "success": true,
+  "mensaje": "No hay promociones aplicables para este producto",
+  "precio_original": 2600.13,
+  "precio_final": 2600.13,
+  "cantidad": 2,
+  "total_original": 5200.26,
+  "total_final": 5200.26,
+  "ahorro": 0
+}
+```
+
+Ojo con las diferencias de claves:
+
+- Con promo: `ahorro_total`, `cantidad_original`, `cantidad_cobrar`, `descuento_unitario`.
+- Sin promo: `ahorro` y `cantidad` (no existen las otras).
+- Si faltan datos obligatorios, **devuelve HTTP 500** (no 422) con `{ "success": false, "message": "Error al simular promoción", "error": "..." }`.
+
+---
+
+## 12. Imagen de promoción
+
+`GET /api/promociones/{empresa_id}/{promocion_id}/imagen`
+
+Igual que la imagen de artículo: `302` a Cloudinary o `200` binario; `404` si no existe.
+
+También tenés `imagen_publica` dentro del JSON de la promoción, que ya trae la URL lista para usar.
+
+---
+
+## Errores comunes
+
+| HTTP | Cuándo | Respuesta |
+|---|---|---|
+| 400 | `/api/inventarios` sin `empresa_id` | `{"success":false,"message":"Debe indicar el parámetro empresa_id..."}` |
+| 404 | Empresa inexistente | `{"success":false,"message":"Empresa no encontrada"}` |
+| 404 | Artículo inexistente | `{"success":false,"message":"Artículo no encontrado"}` |
+| 404 | Promoción inexistente | `{"success":false,"message":"Promoción no encontrada"}` |
+| 422 | Imagen inválida/no encontrada | `{"success":false,"message":"..."}` |
+| 500 | Error interno en promociones | `{"success":false,"message":"...","error":"..."}` |
+
+---
+
+## Cosas a tener en cuenta para el agente
+
+1. **Paginación**: `/api/inventarios/{empresa_id}` solo pagina si mandás `per_page` **y** `page`; si falta uno, trae todo.
+2. **`buscar` sin parámetros** devuelve todo el catálogo (no error).
+3. **`buscar` no busca por `codigoInterno`**; solo `detalle`, `codigo`, `comentarioTienda` y `rubro`.
+4. **Rubros**: vienen de la tabla `rubros`, no de los artículos publicados.
+5. **Detalle de artículo**: no filtra por `publicarTienda`; el listado y la búsqueda sí.
+6. **Promociones**: `valor` es string; `dias_vigentes` es float largo; `detalle` cambia según `tipo`.
+7. **Simular**: las claves de respuesta cambian según haya o no promo, y la validación devuelve 500.
+8. **`logo_url`**: respeta el esquema de la request (`http`/`https`) y URL-encodea cada segmento del path (espacios → `%20`, `ñ` → `%C3%B1`, etc.). Se puede usar directo.
+9. **`cuit`** viene como number.
+10. **`imagen`** siempre es array; puede ser `[]`.
+
+---
+
+## Rutas protegidas (no las usa el ecommerce)
+
+Requieren `Authorization: Bearer {token}`:
+
+- `GET /api/imprecionAutomatica`
+- `POST /api/guardarComprobanteConPdfMause`
+- `POST /api/guardarNotaCreditoMause`
+- `POST /api/notas-credito`
+- `GET /api/reportes/mermas`
+- `POST /api/consultarPadronMause`
+
+La documentación OpenAPI (`GET /api/docs/openapi.json`) cubre facturación, no el catálogo público.

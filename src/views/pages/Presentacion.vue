@@ -30,9 +30,11 @@
 <script setup>
 
 import config from '@/config';
+import { useEmpresaStore } from '@/store/empresa';
 import axios from 'axios';
 import { onMounted, onUnmounted, ref } from 'vue';
 
+const empresaStore = useEmpresaStore();
 const slides = ref([]);
 const current = ref(0);
 let interval = null;
@@ -64,13 +66,14 @@ function formatPrecio(valor) {
 }
 
 onMounted(async () => {
+  await empresaStore.fetchEmpresa();
   try {
     const url = `${config.apiUrl}/inventarios/${config.empresa_id}/articulos?destacados=1&limit=50`;
     const { data } = await axios.get(url);
     slides.value = (data.data || data).map(a => ({
       title: a.detalle,
       precio: a.precio1 || 'Sin descripción',
-      image: a.imagen && typeof a.imagen === 'object' ? Object.values(a.imagen)[0] : config.logo,
+      image: a.imagen && typeof a.imagen === 'object' ? Object.values(a.imagen)[0] : empresaStore.logoSrc,
       link: `/articulo/${a.id}`
     }));
     startAutoplay();

@@ -2,15 +2,22 @@
 import config from '@/config'; // Importar la configuración
 import { useLayout } from '@/layout/composables/layout';
 import { useCartStore } from '@/store/cart';
+import { useEmpresaStore } from '@/store/empresa';
 import { storeToRefs } from 'pinia';
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import AppConfigurator from './AppConfigurator.vue';
 
 const { toggleMenu, toggleDarkMode, isDarkTheme } = useLayout();
 const cart = useCartStore();
+const empresaStore = useEmpresaStore();
 const { items } = storeToRefs(cart);
+const { logoSrc } = storeToRefs(empresaStore);
 // Calcular la cantidad total de artículos (no agrupado por tipo)
 const totalArticulos = computed(() => items.value.reduce((sum, i) => sum + i.cantidad, 0));
+
+onMounted(() => {
+    empresaStore.fetchEmpresa();
+});
 </script>
 
 <template>
@@ -20,8 +27,8 @@ const totalArticulos = computed(() => items.value.reduce((sum, i) => sum + i.can
                 <i class="pi pi-bars"></i>
             </button>
             <router-link to="/" class="layout-topbar-logo flex items-center gap-2">
-                <img :src="config.logo" alt="Logo" class="h-8 w-auto" />
-                <svg v-if="!config.logo" viewBox="0 0 54 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <img :src="logoSrc" alt="Logo" class="h-8 w-auto" />
+                <svg v-if="!logoSrc" viewBox="0 0 54 40" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path
                         fill-rule="evenodd"
                         clip-rule="evenodd"

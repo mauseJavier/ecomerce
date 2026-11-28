@@ -2,6 +2,7 @@
 import config from '@/config';
 import { ProductService } from '@/service/ProductService';
 import { useCartStore } from '@/store/cart';
+import { useEmpresaStore } from '@/store/empresa';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import { onMounted, ref, watch } from 'vue';
@@ -22,6 +23,7 @@ function nombreRubro(cat) {
 const products = ref([]);
 const rubros = ref([]);
 const cart = useCartStore();
+const empresaStore = useEmpresaStore();
 const searchTerm = ref('');
 const loading = ref(false);
 const currentPage = ref(1);
@@ -125,7 +127,15 @@ function getProductImage(item) {
     const urls = Object.values(item.imagen);
     if (urls.length) return urls[0];
   }
-  return config.logo || '/favicon.ico';
+  return empresaStore.logoSrc || '/favicon.ico';
+}
+
+// Si la URL de la foto está caída, mostrar el logo en lugar del ícono roto
+function onProductImageError(event) {
+  const img = event.target;
+  if (img.dataset.fallback === '1') return;
+  img.dataset.fallback = '1';
+  img.src = empresaStore.logoSrc || '/favicon.ico';
 }
 
 function mostrarDetalle(item) {
@@ -144,7 +154,7 @@ function guardarFavoritos() {
 function toggleFavorito(producto) {
   let imagen = producto.imagen;
   if (!imagen || (typeof imagen === 'object' && Object.keys(imagen).length === 0)) {
-    imagen = config.logo;
+    imagen = empresaStore.logoSrc;
   }
   const idx = favoritos.value.findIndex((f) => f.id === producto.id);
   if (idx !== -1) favoritos.value.splice(idx, 1);
@@ -171,13 +181,24 @@ watch(
 onMounted(() => {
   cargarRubros();
   cargarFavoritos();
-  if (route.query.cat) filtrarPorCategoria(route.query.cat);
-  else cargarProductos();
+  if (route.query.q) {
+    searchTerm.value = String(route.query.q);
+    buscarProductos();
+  } else if (route.query.cat) {
+    filtrarPorCategoria(route.query.cat);
+  } else {
+    cargarProductos();
+  }
 });
 </script>
 
 <template>
   <div class="catalogo">
+    <router-link to="/" class="volver">
+      <i class="pi pi-arrow-left"></i>
+      Volver al inicio
+    </router-link>
+
     <form class="search" @submit.prevent="buscarProductos">
       <i class="pi pi-search"></i>
       <input v-model="searchTerm" type="search" placeholder="Buscar producto..." />
@@ -228,7 +249,7 @@ onMounted(() => {
           <strong>{{ formatPrecio(item.precio1) }}</strong>
         </div>
         <div class="media">
-          <img :src="getProductImage(item)" :alt="item.detalle" />
+          <img :src="getProductImage(item)" :alt="item.detalle" @error="onProductImageError" />
           <button class="fav" type="button" @click.stop="toggleFavorito(item)">
             <i :class="esFavorito(item) ? 'pi pi-heart-fill' : 'pi pi-heart'"></i>
           </button>
@@ -248,6 +269,27 @@ onMounted(() => {
 <style scoped>
 .catalogo {
   padding-bottom: 32px;
+}
+.volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 16px 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #1a2a22;
+  border: 1px solid #22332a;
+  color: #4ade80;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.volver i {
+  font-size: 11px;
+}
+.volver:hover {
+  border-color: #2f5a43;
+  background: #1f3329;
 }
 .search {
   display: flex;

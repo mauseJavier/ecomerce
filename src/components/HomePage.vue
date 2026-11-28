@@ -1,229 +1,928 @@
-<template>
-  <div class="landing">
-    <header class="landing-header">
-      <img :src="logoSrc" :alt="nombre" class="header-logo" />
-      <span class="status-badge" :class="abierto ? 'open' : 'closed'">
-        {{ abierto ? 'Abierto' : 'Cerrado' }}
-      </span>
-      <router-link to="/productos" class="pedir-btn">Pedir</router-link>
-    </header>
-
-    <main class="landing-main">
-      <div class="logo-wrap">
-        <img :src="logoSrc" :alt="nombre" class="main-logo" />
-      </div>
-
-      <h1 class="negocio">{{ nombre }}</h1>
-      <p v-if="slogan" class="slogan">{{ slogan }}</p>
-
-      <div v-if="tieneDelivery" class="chip">A domicilio</div>
-
-      <a
-        v-if="empresa?.domicilio"
-        :href="mapsSearchUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="direccion"
-      >
-        {{ empresa.domicilio }}
-      </a>
-
-      <div class="redes">
-        <a
-          v-if="whatsappHref"
-          :href="whatsappHref"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="red whatsapp"
-          title="WhatsApp"
-        >
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.905 3.512z"/></svg>
-        </a>
-        <a
-          v-if="instagramHref"
-          :href="instagramHref"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="red instagram"
-          title="Instagram"
-        >
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
-        </a>
-        <a
-          v-if="facebookHref"
-          :href="facebookHref"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="red facebook"
-          title="Facebook"
-        >
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-        </a>
-      </div>
-
-      <router-link to="/productos" class="pedir-main">Pedir</router-link>
-    </main>
-  </div>
-</template>
-
 <script setup>
 import config from '@/config';
+import { RubrosService } from '@/service/RubrosService';
+import { useCartStore } from '@/store/cart';
 import { useEmpresaStore } from '@/store/empresa';
 import { storeToRefs } from 'pinia';
-import { computed, onMounted } from 'vue';
+import Swal from 'sweetalert2';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 
+const router = useRouter();
+const cart = useCartStore();
 const empresaStore = useEmpresaStore();
 const { empresa, nombre, logoSrc } = storeToRefs(empresaStore);
-const tieneDelivery = computed(() => empresaStore.tieneDelivery);
-const slogan = computed(() => config.slogan || empresa.value?.paginaEmpresa || '');
-const instagramHref = computed(() => empresaStore.instagram);
-const facebookHref = computed(() => empresaStore.facebook);
+const { items } = storeToRefs(cart);
+
+const AUTOPLAY_MS = 4000;
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const loading = ref(true);
+const error = ref('');
+const rubros = ref([]);
+const destacados = ref([]);
+const totalProductos = ref(0);
+const searchTerm = ref('');
+const stripRef = ref(null);
+let autoplayTimer = null;
+let reanudarTimer = null;
+let observer = null;
+
+const totalArticulos = computed(() => items.value.reduce((sum, i) => sum + (i.cantidad || 1), 0));
 const whatsappHref = computed(() => empresaStore.whatsappUrl);
+const tieneDelivery = computed(() => empresaStore.tieneDelivery);
+
+const subtitulo = computed(() => {
+    const slogan = config.slogan || empresa.value?.paginaEmpresa || '';
+    if (slogan) return slogan;
+    if (totalProductos.value) return `${totalProductos.value} productos disponibles en ${rubros.value.length} rubros.`;
+    return 'Explorá nuestros rubros y comprá en minutos.';
+});
 
 const mapsSearchUrl = computed(() => {
-  if (!empresa.value?.domicilio) return '#';
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(empresa.value.domicilio)}`;
+    if (!empresa.value?.domicilio) return '';
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(empresa.value.domicilio)}`;
+});
+
+const horarioTexto = computed(() => {
+    if (config.horario.texto) return config.horario.texto;
+    if (config.horario.abierto24hs) return 'Abierto las 24 hs';
+    return `${config.horario.apertura} a ${config.horario.cierre}`;
 });
 
 function parseHora(str) {
-  const [h, m] = String(str || '0:0').split(':').map(Number);
-  return (h || 0) * 60 + (m || 0);
+    const [h, m] = String(str || '0:0')
+        .split(':')
+        .map(Number);
+    return (h || 0) * 60 + (m || 0);
 }
 
 const abierto = computed(() => {
-  if (config.horario.abierto24hs) return true;
-  const ahora = new Date();
-  const mins = ahora.getHours() * 60 + ahora.getMinutes();
-  const desde = parseHora(config.horario.apertura);
-  const hasta = parseHora(config.horario.cierre);
-  if (hasta <= desde) return mins >= desde || mins < hasta;
-  return mins >= desde && mins < hasta;
+    if (config.horario.abierto24hs) return true;
+    const ahora = new Date();
+    const mins = ahora.getHours() * 60 + ahora.getMinutes();
+    const desde = parseHora(config.horario.apertura);
+    const hasta = parseHora(config.horario.cierre);
+    if (hasta <= desde) return mins >= desde || mins < hasta;
+    return mins >= desde && mins < hasta;
 });
 
+function formatPrecio(valor) {
+    const numero = Number(valor);
+    if (isNaN(numero)) return '';
+    return numero.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
+}
+
+function rubroLink(nombreRubro) {
+    return { path: '/productos', query: { cat: nombreRubro } };
+}
+
+function onCoverError(rubro) {
+    const siguiente = (rubro.imagenes || []).find((url) => url !== rubro.imagen);
+    rubro.imagen = siguiente || '';
+}
+
+function onImageError(event) {
+    event.target.style.display = 'none';
+}
+
+function buscar() {
+    const q = searchTerm.value.trim();
+    router.push({ path: '/productos', query: q ? { q } : {} });
+}
+
+function verDetalle(producto) {
+    router.push({ name: 'ArticuloDetalle', params: { id: producto.id } });
+}
+
+function agregar(producto, event) {
+    event?.stopPropagation();
+    cart.addToCart(producto);
+    Swal.fire({
+        icon: 'success',
+        title: '¡Producto agregado!',
+        text: 'El producto fue añadido al carrito.',
+        timer: 1200,
+        showConfirmButton: false
+    });
+}
+
+async function cargar() {
+    loading.value = true;
+    error.value = '';
+    try {
+        const data = await RubrosService.getHome(10);
+        rubros.value = data.rubros;
+        destacados.value = data.destacados;
+        totalProductos.value = data.totalProductos;
+        if (!data.rubros.length && !data.destacados.length) {
+            error.value = 'Todavía no hay productos publicados.';
+        }
+    } catch {
+        error.value = 'No pudimos cargar el catálogo. Probá de nuevo en unos minutos.';
+    } finally {
+        loading.value = false;
+    }
+    await nextTick();
+    observarCarrusel();
+    iniciarAutoplay();
+}
+
+/* ---------- carrusel de destacados ---------- */
+function pasoDelCarrusel() {
+    const el = stripRef.value;
+    if (!el) return 240;
+    const tarjeta = el.querySelector('.prod');
+    const estilos = getComputedStyle(el);
+    const gap = parseFloat(estilos.columnGap || estilos.gap) || 12;
+    return (tarjeta ? tarjeta.getBoundingClientRect().width : 200) + gap;
+}
+
+function avanzarAutoplay() {
+    const el = stripRef.value;
+    if (!el) return;
+    const maximo = el.scrollWidth - el.clientWidth;
+    if (maximo <= 4) return;
+    if (el.scrollLeft >= maximo - 4) {
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+    } else {
+        el.scrollBy({ left: pasoDelCarrusel(), behavior: 'smooth' });
+    }
+}
+
+function detenerAutoplay() {
+    if (autoplayTimer) {
+        clearInterval(autoplayTimer);
+        autoplayTimer = null;
+    }
+}
+
+function iniciarAutoplay() {
+    detenerAutoplay();
+    clearTimeout(reanudarTimer);
+    if (reduceMotion || !stripRef.value) return;
+    autoplayTimer = setInterval(avanzarAutoplay, AUTOPLAY_MS);
+}
+
+function pausarPorInteraccion() {
+    detenerAutoplay();
+    clearTimeout(reanudarTimer);
+    reanudarTimer = setTimeout(iniciarAutoplay, 8000);
+}
+
+// El carrusel solo avanza cuando está a la vista
+function observarCarrusel() {
+    if (!stripRef.value || !('IntersectionObserver' in window)) return;
+    observer?.disconnect();
+    observer = new IntersectionObserver(
+        ([entrada]) => {
+            if (entrada.isIntersecting) iniciarAutoplay();
+            else detenerAutoplay();
+        },
+        { threshold: 0.25 }
+    );
+    observer.observe(stripRef.value);
+}
+
+function scrollDestacados(dir) {
+    const el = stripRef.value;
+    if (!el) return;
+    el.scrollBy({ left: dir * pasoDelCarrusel(), behavior: 'smooth' });
+    iniciarAutoplay();
+}
+
 onMounted(() => {
-  empresaStore.fetchEmpresa();
+    empresaStore.fetchEmpresa();
+    cargar();
+});
+
+onUnmounted(() => {
+    detenerAutoplay();
+    clearTimeout(reanudarTimer);
+    observer?.disconnect();
 });
 </script>
 
+<template>
+    <div class="home">
+        <header class="topbar">
+            <router-link to="/" class="brand">
+                <img :src="logoSrc" :alt="nombre" class="logo" />
+                <span class="brand-text">
+                    <strong>{{ nombre }}</strong>
+                    <em :class="['estado', abierto ? 'open' : 'closed']">
+                        <i class="pi pi-circle-fill"></i>
+                        {{ abierto ? 'Abierto ahora' : 'Cerrado' }}
+                    </em>
+                </span>
+            </router-link>
+            <a v-if="whatsappHref" :href="whatsappHref" target="_blank" rel="noopener noreferrer" class="icon-btn wa" title="WhatsApp">
+                <i class="pi pi-whatsapp"></i>
+            </a>
+            <router-link to="/carrito" class="icon-btn" title="Carrito">
+                <i class="pi pi-shopping-cart"></i>
+                <span v-if="totalArticulos" class="badge">{{ totalArticulos }}</span>
+            </router-link>
+        </header>
+
+        <main class="wrap">
+            <section class="hero">
+                <img class="hero-logo" :src="logoSrc" :alt="nombre" />
+                <div class="hero-text">
+                    <h1>{{ nombre }}</h1>
+                    <p>{{ subtitulo }}</p>
+                    <div class="hero-chips">
+                        <span v-if="tieneDelivery" class="chip"><i class="pi pi-truck"></i> Delivery</span>
+                        <span v-if="empresa?.domicilio" class="chip"><i class="pi pi-map-marker"></i> {{ empresa.domicilio }}</span>
+                    </div>
+                </div>
+                <router-link to="/productos" class="hero-cta">
+                    Ver catálogo
+                    <i class="pi pi-arrow-right"></i>
+                </router-link>
+            </section>
+
+            <form class="search" @submit.prevent="buscar">
+                <i class="pi pi-search"></i>
+                <input v-model="searchTerm" type="search" placeholder="Buscar producto, marca o código..." />
+                <button type="submit" aria-label="Buscar"><i class="pi pi-arrow-right"></i></button>
+            </form>
+
+            <div v-if="error" class="aviso">
+                <i class="pi pi-exclamation-circle"></i>
+                {{ error }}
+            </div>
+
+            <section v-if="destacados.length" class="sect">
+                <div class="sect-head">
+                    <h2>Destacados</h2>
+                    <div class="arrows">
+                        <button type="button" aria-label="Anterior" @click="scrollDestacados(-1)"><i class="pi pi-chevron-left"></i></button>
+                        <button type="button" aria-label="Siguiente" @click="scrollDestacados(1)"><i class="pi pi-chevron-right"></i></button>
+                    </div>
+                </div>
+
+                <div ref="stripRef" class="strip" @mouseenter="detenerAutoplay" @mouseleave="iniciarAutoplay" @touchstart.passive="pausarPorInteraccion">
+                    <article v-for="p in destacados" :key="p.id" class="prod" @click="verDetalle(p)">
+                        <div class="ph">
+                            <div class="ph-fallback"><img :src="logoSrc" alt="" /></div>
+                            <img :src="RubrosService.primeraImagen(p)" :alt="p.detalle" loading="lazy" @error="onImageError" />
+                            <button class="add" type="button" aria-label="Agregar al carrito" @click="agregar(p, $event)">
+                                <i class="pi pi-plus"></i>
+                            </button>
+                        </div>
+                        <div class="body">
+                            <h3>{{ p.detalle }}</h3>
+                            <span v-if="p.marca" class="marca">{{ p.marca }}</span>
+                            <strong>{{ formatPrecio(p.precio1) }}</strong>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="sect">
+                <div class="sect-head">
+                    <h2>Rubros</h2>
+                    <router-link to="/productos">Ver todo <i class="pi pi-arrow-right"></i></router-link>
+                </div>
+
+                <div v-if="loading" class="rubros">
+                    <div v-for="n in 6" :key="n" class="rubro skeleton"></div>
+                </div>
+
+                <div v-else-if="rubros.length" class="rubros">
+                    <router-link v-for="rubro in rubros" :key="rubro.nombre" class="rubro" :to="rubroLink(rubro.nombre)">
+                        <div class="rubro-fallback"><img :src="logoSrc" alt="" /></div>
+                        <img v-if="rubro.imagen" class="rubro-img" :src="rubro.imagen" :alt="rubro.nombre" loading="lazy" @error="onCoverError(rubro)" />
+                        <span class="shade"></span>
+                        <span v-if="rubro.total" class="count">{{ rubro.total }}</span>
+                        <span class="label">
+                            <b>{{ rubro.nombre }}</b>
+                            <small>{{ rubro.producto?.detalle || `${rubro.total} productos` }}</small>
+                        </span>
+                    </router-link>
+                </div>
+            </section>
+
+            <section class="info">
+                <div v-if="tieneDelivery">
+                    <i class="pi pi-truck"></i>
+                    <span><b>Envíos</b><small>Delivery a domicilio</small></span>
+                </div>
+                <div>
+                    <i class="pi pi-credit-card"></i>
+                    <span><b>Pagos</b><small>Efectivo, transferencia y Mercado Pago</small></span>
+                </div>
+                <div>
+                    <i class="pi pi-clock"></i>
+                    <span
+                        ><b>Horario</b><small>{{ horarioTexto }}</small></span
+                    >
+                </div>
+                <a v-if="mapsSearchUrl" :href="mapsSearchUrl" target="_blank" rel="noopener noreferrer">
+                    <i class="pi pi-map-marker"></i>
+                    <span
+                        ><b>Ubicación</b><small>{{ empresa.domicilio }}</small></span
+                    >
+                </a>
+            </section>
+
+            <footer class="footer">
+                <div class="redes">
+                    <a v-if="whatsappHref" :href="whatsappHref" target="_blank" rel="noopener noreferrer" class="red wa" title="WhatsApp">
+                        <i class="pi pi-whatsapp"></i>
+                    </a>
+                    <a v-if="empresaStore.instagram" :href="empresaStore.instagram" target="_blank" rel="noopener noreferrer" class="red ig" title="Instagram">
+                        <i class="pi pi-instagram"></i>
+                    </a>
+                    <a v-if="empresaStore.facebook" :href="empresaStore.facebook" target="_blank" rel="noopener noreferrer" class="red fb" title="Facebook">
+                        <i class="pi pi-facebook"></i>
+                    </a>
+                </div>
+                <p>{{ nombre }} · Tienda online</p>
+            </footer>
+        </main>
+    </div>
+</template>
+
 <style scoped>
-.landing {
-  min-height: 100vh;
-  background: linear-gradient(180deg, #0b1510 0%, #121a16 55%);
-  display: flex;
-  flex-direction: column;
-  color: #e8eee9;
-  font-family: Inter, system-ui, sans-serif;
+.home {
+    min-height: 100vh;
+    background: #0d1512;
+    color: #e8eee9;
+    font-family: Inter, system-ui, sans-serif;
 }
-.landing-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  background: #0f1c16;
-  box-shadow: 0 1px 0 rgba(34, 197, 94, 0.12);
-  position: sticky;
-  top: 0;
-  z-index: 10;
+.wrap {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 0 16px 24px;
 }
-.header-logo {
-  width: 36px;
-  height: 36px;
-  object-fit: contain;
-  border-radius: 8px;
+
+/* ---------- topbar ---------- */
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    background: rgba(15, 28, 22, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid #22332a;
 }
-.status-badge {
-  margin-left: auto;
-  font-size: 13px;
-  font-weight: 700;
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    text-decoration: none;
+    color: inherit;
 }
-.status-badge.open { color: #4ade80; }
-.status-badge.closed { color: #f87171; }
-.pedir-btn {
-  background: #22c55e;
-  color: #052e16;
-  font-weight: 700;
-  padding: 8px 18px;
-  border-radius: 999px;
-  text-decoration: none;
+.logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    object-fit: contain;
+    background: #1a2a22;
+    padding: 3px;
+    flex: 0 0 40px;
 }
-.landing-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 40px 20px 32px;
+.brand-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
 }
-.logo-wrap {
-  width: 140px;
-  height: 140px;
-  border-radius: 50%;
-  overflow: hidden;
-  background: #1a2a22;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 20px;
+.brand-text strong {
+    color: #4ade80;
+    font-size: 0.95rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
-.main-logo {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+.estado {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-style: normal;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
 }
-.negocio {
-  font-size: 2rem;
-  font-weight: 800;
-  color: #4ade80;
-  margin: 0 0 8px;
+.estado i {
+    font-size: 7px;
 }
-.slogan {
-  margin: 0 0 16px;
-  color: #9cb3a6;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+.estado.open {
+    color: #4ade80;
+}
+.estado.closed {
+    color: #f87171;
+}
+.icon-btn {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    border: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #1a2a22;
+    color: #4ade80;
+    font-size: 1.05rem;
+    text-decoration: none;
+    cursor: pointer;
+}
+.icon-btn.wa {
+    background: #25d366;
+    color: #04321a;
+}
+.badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    background: #22c55e;
+    color: #052e16;
+    font-size: 11px;
+    font-weight: 800;
+    min-width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+}
+
+/* ---------- hero ---------- */
+.hero {
+    margin: 16px 0 14px;
+    border-radius: 20px;
+    padding: 20px;
+    border: 1px solid #22332a;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: radial-gradient(120% 140% at 100% 0%, rgba(34, 197, 94, 0.2), transparent 55%), radial-gradient(90% 120% at 0% 100%, rgba(34, 197, 94, 0.08), transparent 60%), #16211c;
+}
+.hero-logo {
+    width: 74px;
+    height: 74px;
+    flex: 0 0 74px;
+    border-radius: 18px;
+    object-fit: contain;
+    background: #0b1510;
+    padding: 6px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+}
+.hero-text {
+    min-width: 0;
+}
+.hero-text h1 {
+    margin: 0 0 4px;
+    font-size: 1.3rem;
+    line-height: 1.15;
+}
+.hero-text p {
+    margin: 0;
+    color: #9cb3a6;
+    font-size: 0.86rem;
+}
+.hero-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
 }
 .chip {
-  background: #22c55e24;
-  color: #4ade80;
-  font-weight: 700;
-  font-size: 13px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  margin-bottom: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #4ade80;
+    background: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.22);
+    padding: 4px 10px;
+    border-radius: 999px;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
-.direccion {
-  color: #4ade80;
-  text-decoration: underline;
-  font-weight: 600;
-  margin-bottom: 22px;
+.hero-cta {
+    margin-left: auto;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    background: #22c55e;
+    color: #052e16;
+    font-size: 0.85rem;
+    font-weight: 800;
+    text-decoration: none;
+    box-shadow: 0 8px 20px rgba(34, 197, 94, 0.25);
+}
+
+/* ---------- buscador ---------- */
+.search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 26px;
+    padding: 11px 16px;
+    background: #1a2a22;
+    border: 1px solid #22332a;
+    border-radius: 999px;
+}
+.search > i {
+    color: #7a9488;
+}
+.search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: #e8eee9;
+    font-size: 15px;
+}
+.search input::placeholder {
+    color: #6f887b;
+}
+.search button {
+    border: 0;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #22c55e;
+    color: #052e16;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+}
+
+/* ---------- secciones ---------- */
+.sect {
+    margin-top: 28px;
+}
+.sect-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.sect-head h2 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+.sect-head a {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #4ade80;
+    text-decoration: none;
+}
+.arrows {
+    display: flex;
+    gap: 6px;
+}
+.arrows button {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid #22332a;
+    background: #1a2a22;
+    color: #9cb3a6;
+    cursor: pointer;
+    font-size: 0.75rem;
+}
+.arrows button:hover {
+    color: #4ade80;
+}
+
+/* ---------- rubros ---------- */
+.rubros {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+}
+.rubro {
+    position: relative;
+    display: block;
+    aspect-ratio: 1 / 1;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #1a2a22;
+    border: 1px solid #22332a;
+    text-decoration: none;
+    color: inherit;
+    transition:
+        transform 0.18s ease,
+        border-color 0.18s ease,
+        box-shadow 0.18s ease;
+}
+.rubro:hover {
+    transform: translateY(-3px);
+    border-color: #2f5a43;
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
+}
+.rubro-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 40%, #22352c, #141f19);
+}
+.rubro-fallback img {
+    width: 46%;
+    height: auto;
+    opacity: 0.85;
+}
+.rubro-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.35s ease;
+}
+.rubro:hover .rubro-img {
+    transform: scale(1.06);
+}
+.shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(6, 14, 10, 0.05) 30%, rgba(6, 14, 10, 0.55) 62%, rgba(6, 14, 10, 0.94) 100%);
+}
+.count {
+    position: absolute;
+    top: 9px;
+    right: 9px;
+    background: rgba(9, 22, 16, 0.75);
+    backdrop-filter: blur(4px);
+    border: 1px solid rgba(74, 222, 128, 0.3);
+    color: #4ade80;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 999px;
+}
+.label {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 11px;
+}
+.label b {
+    display: block;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    line-height: 1.15;
+}
+.label small {
+    display: block;
+    margin-top: 3px;
+    font-size: 0.68rem;
+    color: #a9c2b4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.skeleton {
+    background: linear-gradient(100deg, #16211c 30%, #1f2f27 50%, #16211c 70%);
+    background-size: 200% 100%;
+    animation: shine 1.2s ease-in-out infinite;
+    border-color: #1c2a23;
+}
+@keyframes shine {
+    from {
+        background-position: 150% 0;
+    }
+    to {
+        background-position: -50% 0;
+    }
+}
+
+/* ---------- destacados ---------- */
+.strip {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+}
+.strip::-webkit-scrollbar {
+    display: none;
+}
+.prod {
+    flex: 0 0 210px;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    background: #16211c;
+    border: 1px solid #22332a;
+    border-radius: 16px;
+    overflow: hidden;
+    cursor: pointer;
+    transition:
+        border-color 0.18s ease,
+        transform 0.18s ease;
+}
+.prod:hover {
+    border-color: #2f5a43;
+    transform: translateY(-2px);
+}
+.ph {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    background: #1a2a22;
+}
+.ph-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 40%, #22352c, #141f19);
+}
+.ph-fallback img {
+    width: 46%;
+    height: auto;
+    opacity: 0.85;
+}
+.ph > img {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.add {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 50%;
+    background: #22c55e;
+    color: #052e16;
+    font-size: 0.85rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 9px 10px 11px;
+}
+.body h3 {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.28;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.marca {
+    font-size: 0.72rem;
+    color: #7a9488;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.body strong {
+    margin-top: auto;
+    padding-top: 5px;
+    color: #4ade80;
+    font-size: 1rem;
+}
+
+/* ---------- info ---------- */
+.info {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+    margin: 30px 0 18px;
+}
+.info > div,
+.info > a {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 13px 14px;
+    background: #16211c;
+    border: 1px solid #22332a;
+    border-radius: 14px;
+    color: inherit;
+    text-decoration: none;
+}
+.info i {
+    color: #4ade80;
+    margin-top: 2px;
+}
+.info b {
+    display: block;
+    font-size: 0.8rem;
+    margin-bottom: 2px;
+}
+.info small {
+    font-size: 0.76rem;
+    color: #9cb3a6;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---------- aviso / footer ---------- */
+.aviso {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(248, 113, 113, 0.1);
+    border: 1px solid rgba(248, 113, 113, 0.25);
+    color: #fca5a5;
+    font-size: 0.85rem;
+}
+.footer {
+    border-top: 1px solid #22332a;
+    margin-top: 26px;
+    padding: 20px 0 10px;
+    text-align: center;
+    color: #7a9488;
+    font-size: 0.78rem;
 }
 .redes {
-  display: flex;
-  gap: 14px;
-  margin-bottom: 28px;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 12px;
 }
 .red {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    text-decoration: none;
+    font-size: 1.1rem;
 }
-.red svg { width: 22px; height: 22px; }
-.whatsapp { background: #25d366; }
-.instagram { background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888); }
-.facebook { background: #1877f2; }
-.pedir-main {
-  background: #22c55e;
-  color: #052e16;
-  font-weight: 800;
-  font-size: 1.1rem;
-  padding: 14px 48px;
-  border-radius: 999px;
-  text-decoration: none;
-  box-shadow: 0 8px 20px #22c55e44;
+.red.wa {
+    background: #25d366;
+}
+.red.ig {
+    background: linear-gradient(45deg, #f09433, #dc2743, #bc1888);
+}
+.red.fb {
+    background: #1877f2;
+}
+.footer p {
+    margin: 0;
+}
+
+@media (max-width: 520px) {
+    .hero-cta {
+        display: none;
+    }
+    .prod {
+        flex: 0 0 168px;
+    }
+    .hero-logo {
+        width: 58px;
+        height: 58px;
+        flex-basis: 58px;
+        border-radius: 14px;
+    }
+    .hero-text h1 {
+        font-size: 1.1rem;
+    }
+    .hero {
+        padding: 16px;
+        gap: 12px;
+    }
 }
 </style>

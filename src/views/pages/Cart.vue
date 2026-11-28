@@ -71,11 +71,12 @@
 </template>
 
 <script setup>
-import config from '@/config'
 import { useCartStore } from '@/store/cart'
+import { useEmpresaStore } from '@/store/empresa'
 import { storeToRefs } from 'pinia'
 
 const cart = useCartStore()
+const empresaStore = useEmpresaStore()
 const { items } = storeToRefs(cart)
 
 function updateQuantity(id, cantidad) {
@@ -99,7 +100,7 @@ function getProductImage(producto) {
     const urls = Object.values(producto.imagen)
     if (urls.length > 0) return urls[0]
   }
-  return config.logo
+  return empresaStore.logoSrc
 }
 function formatPrecio(valor) {
   if (typeof valor !== 'number') valor = Number(valor)

@@ -196,7 +196,7 @@ function getProductImage(producto) {
     const urls = Object.values(producto.imagen)
     if (urls.length > 0) return urls[0]
   }
-  return config.logo || '/favicon.ico'
+  return empresaStore.logoSrc
 }
 
 function formatPrecio(valor) {
@@ -224,7 +224,7 @@ async function enviarMercadoPago(cliente, carritoPedido, observaciones) {
     cuit: cliente.cuit || null,
     observaciones,
     backUrl: `${window.location.origin}/productos`,
-    carrito: carritoPedido.map(i => ({ codigo: i.codigo, cantidad: i.cantidad, precio: i.precio }))
+    carrito: carritoPedido.map(i => ({ codigo: i.codigo, cantidad: i.cantidad, precio: i.precio, listaPrecio: i.listaPrecio ?? null }))
   }
 
   enviando.value = true
@@ -295,6 +295,7 @@ async function enviarPedido() {
       precioLista: importeDelivery.value,
       descuento: 0,
       precio: importeDelivery.value,
+      listaPrecio: null,
       iva: 0,
       cantidad: 1,
       rubro: 'Servicios',
@@ -328,7 +329,7 @@ async function enviarPedido() {
     cuit: cliente.cuit || null,
     formaPago: form.value.formaPago,
     observaciones: `Pago: ${pagoLabel}${deliveryObs}`,
-    carrito: carritoPedido.map(i => ({ codigo: i.codigo, cantidad: i.cantidad, precio: i.precio }))
+    carrito: carritoPedido.map(i => ({ codigo: i.codigo, cantidad: i.cantidad, precio: i.precio, listaPrecio: i.listaPrecio ?? null }))
   }
 
   enviando.value = true

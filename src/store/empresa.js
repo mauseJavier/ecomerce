@@ -5,8 +5,14 @@ import { defineStore } from 'pinia'
 function normalizeEmpresa(raw) {
   if (!raw) return null
   const redes = raw.redes && typeof raw.redes === 'object' ? raw.redes : {}
+  const nombresPrecios = Array.isArray(raw.nombres_precios) ? raw.nombres_precios : []
+  const logo = [raw.logo_url, raw.logo].find((url) => typeof url === 'string' && url.trim()) || ''
   return {
     ...raw,
+    logo,
+    precio1Nombre: raw.precio1Nombre || nombresPrecios[0] || '',
+    precio2Nombre: raw.precio2Nombre || nombresPrecios[1] || '',
+    precio3Nombre: raw.precio3Nombre || nombresPrecios[2] || '',
     delivery: Boolean(raw.delivery),
     importeDelivery: Number(raw.importeDelivery ?? raw['importe-delivery'] ?? 0) || 0,
     redes: {
@@ -27,6 +33,11 @@ export const useEmpresaStore = defineStore('empresa', {
     empresa: (s) => s.data,
     nombre: (s) => s.data?.razonSocial || config.nombreNegocio,
     logoSrc: (s) => s.data?.logo_url || s.data?.logo || config.logo || '/favicon.ico',
+    precioLabels: (s) => ({
+      precio1: s.data?.precio1Nombre || config.precioLabels.precio1,
+      precio2: s.data?.precio2Nombre || config.precioLabels.precio2,
+      precio3: s.data?.precio3Nombre || config.precioLabels.precio3
+    }),
     instagram: (s) => s.data?.redes?.instagram || config.instagram || '',
     facebook: (s) => s.data?.redes?.facebook || config.facebook || '',
     whatsappUrl: (s) => {

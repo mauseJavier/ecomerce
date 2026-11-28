@@ -6,13 +6,27 @@ export const useCartStore = defineStore('cart', {
   }),
   actions: {
     addToCart(producto, cantidad = 1) {
-      const index = this.items.findIndex(i => i.producto.id === producto.id)
-      if (index !== -1) {
-        // Suma la cantidad recibida
-        this.items[index] = { ...this.items[index], cantidad: this.items[index].cantidad + cantidad }
-      } else {
-        this.items.push({ producto, cantidad })
+      const existente = this.items.find(i => i.producto.id === producto.id)
+      const vieneConLista = Boolean(producto.tipoListaSeleccionada)
+
+      if (existente) {
+        // Si viene desde el detalle con una lista elegida, actualiza el precio de la línea
+        if (vieneConLista) {
+          existente.producto.precio = producto.precio
+          existente.producto.tipoListaSeleccionada = producto.tipoListaSeleccionada
+        }
+        existente.cantidad += cantidad
+        return
       }
+
+      this.items.push({
+        producto: {
+          ...producto,
+          precio: producto.precio ?? producto.precio1,
+          tipoListaSeleccionada: producto.tipoListaSeleccionada || 'precio1'
+        },
+        cantidad
+      })
     },
     removeFromCart(productoId) {
       this.items = this.items.filter(i => i.producto.id !== productoId)
@@ -34,6 +48,7 @@ export const useCartStore = defineStore('cart', {
       precioLista: i.producto.precio1,
       descuento: 0,
       precio: i.producto.precio || i.producto.precio1,
+      listaPrecio: i.producto.tipoListaSeleccionada || 'precio1',
       iva: i.producto.iva,
       cantidad: i.cantidad,
       rubro: i.producto.rubro,
