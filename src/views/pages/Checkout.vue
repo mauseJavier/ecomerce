@@ -223,7 +223,7 @@ async function enviarMercadoPago(cliente, carritoPedido, observaciones) {
     correoCliente: cliente.correoCliente || null,
     cuit: cliente.cuit || null,
     observaciones,
-    backUrl: `${window.location.origin}/productos`,
+    backUrl: `${window.location.origin}/pago/resultado`,
     carrito: carritoPedido.map(i => ({ codigo: i.codigo, cantidad: i.cantidad, precio: i.precio, listaPrecio: i.listaPrecio ?? null }))
   }
 
@@ -247,6 +247,21 @@ async function enviarMercadoPago(cliente, carritoPedido, observaciones) {
     mensaje.value = data.whatsapp
       ? '¡Pedido registrado! Te enviamos el link de pago por WhatsApp. También podés pagar desde el botón.'
       : '¡Pedido registrado! Pagalo de forma segura con Mercado Pago.'
+
+    // Guardamos la referencia del pedido y un snapshot del carrito para que la
+    // pantalla de retorno (/pago/resultado) pueda mostrar el estado y reintentar
+    // el pago si Mercado Pago lo rechaza.
+    const pedidoId = data?.pedido_id ?? null
+    try {
+      sessionStorage.setItem('ultimoPedido', JSON.stringify({
+        pedidoId,
+        externalReference: pedidoId != null ? `presupuesto-${pedidoId}` : null,
+        total: totalPedido.value,
+        fecha: Date.now()
+      }))
+      sessionStorage.setItem('carritoPendiente', JSON.stringify(cart.items))
+    } catch (e) {}
+
     cart.clearCart()
   } catch (e) {
     error.value = e.message || 'Error inesperado al generar el pago'

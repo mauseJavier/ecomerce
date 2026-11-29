@@ -1,5 +1,6 @@
 <script setup>
 import config from '@/config';
+import CartFloat from '@/components/CartFloat.vue';
 import { RubrosService } from '@/service/RubrosService';
 import { useCartStore } from '@/store/cart';
 import { useEmpresaStore } from '@/store/empresa';
@@ -342,6 +343,7 @@ onUnmounted(() => {
                 <p>{{ nombre }} · Tienda online</p>
             </footer>
         </main>
+        <CartFloat />
     </div>
 </template>
 
@@ -351,6 +353,8 @@ onUnmounted(() => {
     background: #0d1512;
     color: #e8eee9;
     font-family: Inter, system-ui, sans-serif;
+    /* Deja lugar para la burbuja flotante del carrito */
+    padding-bottom: 84px;
 }
 .wrap {
     max-width: 1040px;

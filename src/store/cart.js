@@ -37,6 +37,9 @@ export const useCartStore = defineStore('cart', {
     },
     clearCart() {
       this.items = []
+    },
+    restaurar(items) {
+      this.items = Array.isArray(items) ? items : []
     }
   },
   getters: {

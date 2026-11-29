@@ -36,6 +36,11 @@ const router = createRouter({
                     component: () => import('@/views/pages/Checkout.vue')
                 },
                 {
+                    path: '/pago/resultado',
+                    name: 'pagoResultado',
+                    component: () => import('@/views/pages/PagoResultado.vue')
+                },
+                {
                     path: '/articulo/:id',
                     name: 'ArticuloDetalle',
                     component: () => import('@/components/ArticuloDetalle.vue'),

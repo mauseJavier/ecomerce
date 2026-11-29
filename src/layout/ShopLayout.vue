@@ -27,10 +27,12 @@
     <main class="shop-main">
       <router-view />
     </main>
+    <CartFloat />
   </div>
 </template>
 
 <script setup>
+import CartFloat from '@/components/CartFloat.vue';
 import { useCartStore } from '@/store/cart';
 import { useEmpresaStore } from '@/store/empresa';
 import { storeToRefs } from 'pinia';
@@ -152,5 +154,7 @@ onMounted(() => {
 .shop-main {
   max-width: 720px;
   margin: 0 auto;
+  /* Deja lugar para la burbuja flotante del carrito */
+  padding-bottom: 84px;
 }
 </style>
