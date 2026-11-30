@@ -48,7 +48,7 @@ Esto levantará la app en el puerto 80 usando Nginx y las variables de entorno d
 
 ## Despliegue con Docker Compose personalizado
 
-Para levantar la app en un contenedor usando el archivo `dockerComposeSuperKioscoFVT.yml`:
+Para levantar la app en un contenedor usando el archivo `dockerComposeDesarrollo.yml`:
 
 1. Copia y edita el archivo `.env.example` como `.env` si necesitas personalizar variables:
    ```bash
@@ -58,7 +58,7 @@ Para levantar la app en un contenedor usando el archivo `dockerComposeSuperKiosc
 
 2. Levanta el contenedor:
    ```bash
-   docker compose -f dockerComposeSuperKioscoFVT.yml up --build -d
+   docker compose -f dockerComposeDesarrollo.yml up --build -d
    ```
 
 Esto expondrá la app en `http://localhost:8080` (puedes cambiar el puerto en el archivo YAML).
@@ -68,7 +68,7 @@ Esto expondrá la app en `http://localhost:8080` (puedes cambiar el puerto en el
 
 Para detener y eliminar el contenedor:
 ```bash
-docker compose -f dockerComposeSuperKioscoFVT.yml down
+docker compose -f dockerComposeDesarrollo.yml down
 ```
 
 ## Características principales
