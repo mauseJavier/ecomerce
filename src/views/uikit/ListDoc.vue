@@ -199,9 +199,16 @@ onMounted(() => {
       Volver al inicio
     </router-link>
 
+    <header class="head">
+      <span class="eyebrow">Catálogo</span>
+      <h1>{{ categoriaActiva || 'Todos los productos' }}</h1>
+      <p v-if="!loading && products.length">{{ products.length }} productos disponibles</p>
+    </header>
+
     <form class="search" @submit.prevent="buscarProductos">
       <i class="pi pi-search"></i>
-      <input v-model="searchTerm" type="search" placeholder="Buscar producto..." />
+      <input v-model="searchTerm" type="search" placeholder="Buscar producto, marca o código..." />
+      <button type="submit" aria-label="Buscar"><i class="pi pi-arrow-right"></i></button>
     </form>
 
     <div class="rubros-wrap">
@@ -233,104 +240,166 @@ onMounted(() => {
       </button>
     </div>
 
-    <div v-if="loading" class="estado">Cargando productos...</div>
-    <div v-else-if="!products.length" class="estado">No se encontraron productos.</div>
+    <div v-if="loading" class="estado">
+      <i class="pi pi-spin pi-spinner"></i>
+      Cargando productos...
+    </div>
+    <div v-else-if="!products.length" class="estado">
+      <i class="pi pi-search"></i>
+      No se encontraron productos.
+    </div>
 
-    <div v-else class="lista">
+    <div v-else class="grid">
       <article
         v-for="item in products"
         :key="item.id"
         class="card-prod"
         @click="mostrarDetalle(item)"
       >
-        <div class="info">
-          <h3>{{ item.detalle }}</h3>
-          <p>{{ item.comentarioTienda || item.marca || item.rubro }}</p>
-          <strong>{{ formatPrecio(item.precio1) }}</strong>
-        </div>
         <div class="media">
-          <img :src="getProductImage(item)" :alt="item.detalle" @error="onProductImageError" />
-          <button class="fav" type="button" @click.stop="toggleFavorito(item)">
+          <img :src="getProductImage(item)" :alt="item.detalle" loading="lazy" @error="onProductImageError" />
+          <button class="fav" type="button" :aria-label="esFavorito(item) ? 'Quitar de favoritos' : 'Agregar a favoritos'" @click.stop="toggleFavorito(item)">
             <i :class="esFavorito(item) ? 'pi pi-heart-fill' : 'pi pi-heart'"></i>
           </button>
-          <button class="add" type="button" @click.stop="handleAddToCart(item)">+</button>
+          <button class="add" type="button" aria-label="Agregar al carrito" @click.stop="handleAddToCart(item)">
+            <i class="pi pi-plus"></i>
+          </button>
+        </div>
+        <div class="info">
+          <span class="marca">{{ item.marca || item.rubro || 'Producto' }}</span>
+          <h3>{{ item.detalle }}</h3>
+          <p v-if="item.comentarioTienda">{{ item.comentarioTienda }}</p>
+          <strong>{{ formatPrecio(item.precio1) }}</strong>
         </div>
       </article>
     </div>
 
     <div v-if="lastPage > 1 && !categoriaActiva && !searchTerm" class="pager">
-      <button type="button" :disabled="currentPage === 1" @click="paginaAnterior">Anterior</button>
+      <button type="button" :disabled="currentPage === 1" @click="paginaAnterior">
+        <i class="pi pi-chevron-left"></i> Anterior
+      </button>
       <span>{{ currentPage }} / {{ lastPage }}</span>
-      <button type="button" :disabled="currentPage === lastPage" @click="paginaSiguiente">Siguiente</button>
+      <button type="button" :disabled="currentPage === lastPage" @click="paginaSiguiente">
+        Siguiente <i class="pi pi-chevron-right"></i>
+      </button>
     </div>
   </div>
 </template>
 
 <style scoped>
 .catalogo {
-  padding-bottom: 32px;
+  --accent: #d8ae6a;
+  --accent2: #f1d39c;
+  --text: #f7f2e9;
+  --muted: #aaa49a;
+  padding-bottom: 40px;
+  color: var(--text);
 }
 .volver {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin: 12px 16px 0;
-  padding: 7px 14px;
+  gap: 7px;
+  margin: 18px 0 0;
+  padding: 8px 15px;
   border-radius: 999px;
-  background: #1a2a22;
-  border: 1px solid #22332a;
-  color: #4ade80;
-  font-size: 13px;
-  font-weight: 700;
+  background: #151515;
+  border: 1px solid rgba(216, 174, 106, 0.25);
+  color: var(--accent2);
+  font-size: 12px;
+  font-weight: 600;
   text-decoration: none;
-}
-.volver i {
-  font-size: 11px;
+  transition: border-color 0.16s ease;
 }
 .volver:hover {
-  border-color: #2f5a43;
-  background: #1f3329;
+  border-color: var(--accent);
+}
+.volver i {
+  font-size: 10px;
+}
+.head {
+  padding: 26px 0 4px;
+}
+.eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.head h1 {
+  margin: 9px 0 6px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(26px, 4vw, 36px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+.head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 .search {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 12px 16px 8px;
-  background: #1a2a22;
-  border-radius: 999px;
-  padding: 10px 14px;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 4px 6px 4px 18px;
+  background: #1d1d1d;
+  border: 1px solid rgba(170, 164, 154, 0.35);
+  border-radius: 15px;
 }
-.search i { color: #9cb3a6; }
+.search > i {
+  color: var(--muted);
+  font-size: 15px;
+}
 .search input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
   border: 0;
   outline: none;
   background: transparent;
-  width: 100%;
   font-size: 15px;
-  color: #e8eee9;
+  color: var(--text);
 }
-.rubros-wrap {
-  display: flex;
-  align-items: stretch;
-  position: sticky;
-  top: 64px;
-  z-index: 15;
-  background: #121a16;
-  border-bottom: 1px solid #1f3329;
+.search input::placeholder {
+  color: #7d786f;
 }
-.rubro-flecha {
-  flex: 0 0 auto;
-  width: 36px;
+.search button {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
   border: 0;
-  background: #121a16;
-  color: #7a9488;
+  border-radius: 11px;
+  background: var(--accent);
+  color: #17140e;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 16;
 }
-.rubro-flecha:hover { color: #4ade80; }
+.rubros-wrap {
+  display: flex;
+  align-items: stretch;
+  margin-top: 14px;
+  border-bottom: 1px solid rgba(216, 174, 106, 0.14);
+}
+.rubro-flecha {
+  flex: 0 0 auto;
+  width: 30px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rubro-flecha:hover {
+  color: var(--accent2);
+}
 .rubros {
   display: flex;
   gap: 4px;
@@ -339,121 +408,188 @@ onMounted(() => {
   scrollbar-width: none;
   scroll-behavior: smooth;
 }
-.rubros::-webkit-scrollbar { display: none; }
+.rubros::-webkit-scrollbar {
+  display: none;
+}
 .rubro {
   flex: 0 0 auto;
   border: 0;
   background: transparent;
-  padding: 12px 12px 10px;
-  font-weight: 700;
-  font-size: 13px;
-  color: #7a9488;
+  padding: 11px 12px 10px;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
   text-transform: uppercase;
-  letter-spacing: 0.02em;
-  border-bottom: 3px solid transparent;
+  border-bottom: 2px solid transparent;
   cursor: pointer;
   white-space: nowrap;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+.rubro:hover {
+  color: var(--accent2);
 }
 .rubro.active {
-  color: #4ade80;
-  border-bottom-color: #22c55e;
+  color: var(--accent2);
+  border-bottom-color: var(--accent);
 }
 .estado {
-  text-align: center;
-  color: #9cb3a6;
-  padding: 40px 16px;
-}
-.lista {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  padding: 56px 16px;
+  font-size: 14px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 14px;
+  margin-top: 20px;
 }
 .card-prod {
   display: flex;
-  gap: 12px;
-  padding: 16px;
-  border-bottom: 1px solid #1f3329;
+  flex-direction: column;
+  background: #151515;
+  border: 1px solid rgba(216, 174, 106, 0.16);
+  border-radius: 16px;
+  overflow: hidden;
   cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+.card-prod:hover {
+  transform: translateY(-3px);
+  border-color: rgba(216, 174, 106, 0.5);
+}
+.media {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  background: radial-gradient(circle at 50% 42%, #23211d, #0e0e0e);
+}
+.media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 10px;
+}
+.fav {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(216, 174, 106, 0.3);
+  border-radius: 50%;
+  background: rgba(9, 9, 9, 0.72);
+  backdrop-filter: blur(4px);
+  color: var(--accent2);
+  cursor: pointer;
+  font-size: 12px;
+}
+.add {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(110deg, var(--accent2), var(--accent));
+  color: #17140e;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 .info {
   flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+  padding: 11px 12px 14px;
+}
+.marca {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .info h3 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: #e8eee9;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 35px;
 }
 .info p {
   margin: 0;
-  font-size: 13px;
-  color: #9cb3a6;
+  font-size: 11px;
+  color: var(--muted);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .info strong {
   margin-top: auto;
-  color: #4ade80;
-  font-size: 16px;
-}
-.media {
-  position: relative;
-  width: 112px;
-  height: 112px;
-  flex: 0 0 112px;
-}
-.media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 12px;
-  background: #1a2a22;
-}
-.fav {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 50%;
-  background: #0f1c16;
-  color: #4ade80;
-  cursor: pointer;
-}
-.add {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 50%;
-  background: #22c55e;
-  color: #052e16;
-  font-size: 22px;
-  line-height: 1;
-  cursor: pointer;
+  padding-top: 4px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--accent2);
 }
 .pager {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 12px;
-  padding: 20px;
+  padding: 26px 0 0;
 }
 .pager button {
-  border: 0;
-  background: #1a2a22;
-  color: #e8eee9;
-  padding: 8px 14px;
+  border: 1px solid rgba(216, 174, 106, 0.3);
+  background: #151515;
+  color: var(--text);
+  padding: 9px 15px;
   border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
 }
-.pager button:disabled { opacity: 0.4; }
+.pager button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent2);
+}
+.pager button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.pager span {
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-width: 520px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .info h3 {
+    font-size: 12px;
+  }
+  .info strong {
+    font-size: 17px;
+  }
+}
 </style>

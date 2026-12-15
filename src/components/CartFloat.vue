@@ -46,46 +46,49 @@ function formatPrecio(valor) {
   align-items: center;
   gap: 12px;
   width: calc(100% - 32px);
-  max-width: 420px;
+  max-width: 440px;
   padding: 10px 16px 10px 12px;
-  background: #1a2a22;
-  border: 1px solid #2a4034;
+  background: rgba(21, 21, 21, 0.96);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(216, 174, 106, 0.5);
   border-radius: 999px;
-  color: #e8eee9;
+  color: #f7f2e9;
   text-decoration: none;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.6);
 }
 .cart-float:hover {
-  border-color: #22c55e88;
+  border-color: #d8ae6a;
 }
 .cart-float:focus-visible {
-  outline: 2px solid #4ade80;
+  outline: 2px solid #f1d39c;
   outline-offset: 2px;
 }
 .cf-icono {
   position: relative;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background: #22c55e18;
+  background: rgba(216, 174, 106, 0.14);
+  border: 1px solid rgba(216, 174, 106, 0.3);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #4ade80;
+  color: #f1d39c;
   font-size: 1rem;
 }
 .cf-badge {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 18px;
-  height: 18px;
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
   padding: 0 4px;
   border-radius: 999px;
-  background: #22c55e;
-  color: #052e16;
-  font-size: 11px;
+  background: #d8ae6a;
+  color: #1a130a;
+  border: 2px solid #151515;
+  font-size: 10px;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -94,22 +97,24 @@ function formatPrecio(valor) {
 .cf-texto {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
-  font-weight: 700;
-  color: #9cb3a6;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #aaa49a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .cf-total {
-  font-size: 1rem;
-  font-weight: 800;
-  color: #4ade80;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #f1d39c;
   white-space: nowrap;
 }
 .cf-chevron {
-  color: #4ade80;
-  font-size: 0.8rem;
+  color: #d8ae6a;
+  font-size: 0.78rem;
 }
 .cart-float-enter-active,
 .cart-float-leave-active {

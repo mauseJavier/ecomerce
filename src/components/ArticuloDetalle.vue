@@ -354,216 +354,159 @@ function seleccionarPrecio(tipoPrecio) {
 console.log('stocks', stockDisponible.value);
 
 </script>
-
 <template>
-  <div class="py-8 px-4 bg-surface text-surface-content">
-    <button @click="router.back()" class="mb-4 flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-full shadow hover:bg-primary/80 transition">
+  <div class="detalle">
+    <button type="button" class="volver" @click="router.back()">
       <i class="pi pi-arrow-left"></i>
       Volver
     </button>
-    <div v-if="loading" class="text-center py-8 text-primary">Cargando...</div>
-    <div v-else-if="error" class="text-center text-error py-8 font-bold">{{ error }}</div>
-    <div v-else-if="articulo" class="rounded-lg shadow-lg p-6 card bg-surface-card">
-      <div class="flex flex-col md:flex-row gap-8 mb-8">
-        <!-- Galería de imágenes -->
-        <div class="flex-1 flex flex-col gap-3 items-center">
+
+    <div v-if="loading" class="estado">
+      <i class="pi pi-spin pi-spinner"></i>
+      Cargando...
+    </div>
+    <div v-else-if="error" class="estado error">{{ error }}</div>
+
+    <template v-else-if="articulo">
+      <article class="card">
+        <!-- Galería -->
+        <div class="media-col">
           <button
             type="button"
-            class="group relative w-full max-w-md rounded-lg overflow-hidden border border-surface-300 bg-surface-200 shadow cursor-zoom-in"
+            class="foto"
             :aria-label="`Ampliar imagen de ${articulo.detalle}`"
             @click="abrirModal(imagenActiva)"
           >
-            <img
-              :src="imagenes[imagenActiva]"
-              :alt="articulo.detalle"
-              class="w-full h-auto transition-transform duration-300 group-hover:scale-105"
-              @error="onImagenError"
-            />
-            <span class="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white transition-opacity group-hover:bg-black/80">
-              <i class="pi pi-search-plus"></i> Ampliar
-            </span>
-            <span
-              v-if="imagenes.length > 1"
-              class="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white"
-            >
-              <i class="pi pi-images"></i> {{ imagenActiva + 1 }}/{{ imagenes.length }}
-            </span>
+            <img :src="imagenes[imagenActiva]" :alt="articulo.detalle" @error="onImagenError" />
+            <span class="zoom-hint"><i class="pi pi-search-plus"></i> Ampliar</span>
+            <span v-if="imagenes.length > 1" class="contador"><i class="pi pi-images"></i> {{ imagenActiva + 1 }}/{{ imagenes.length }}</span>
           </button>
 
-          <div v-if="imagenes.length > 1" class="flex gap-2 max-w-full overflow-x-auto pb-1">
+          <div v-if="imagenes.length > 1" class="thumbs">
             <button
               v-for="(img, idx) in imagenes"
               :key="idx"
               type="button"
-              class="shrink-0 rounded-md overflow-hidden border-2 transition"
-              :class="idx === imagenActiva ? 'border-primary' : 'border-transparent opacity-70 hover:opacity-100'"
+              class="thumb"
+              :class="{ active: idx === imagenActiva }"
               :aria-label="`Ver imagen ${idx + 1}`"
               @click="imagenActiva = idx"
             >
-              <img :src="img" :alt="`${articulo.detalle} ${idx + 1}`" class="h-16 w-16 object-cover" @error="onImagenError" />
+              <img :src="img" :alt="`${articulo.detalle} ${idx + 1}`" @error="onImagenError" />
             </button>
           </div>
         </div>
-        <!-- Detalles del producto -->
-        <div class="flex-1 flex flex-col gap-4">
-          <h2 class="text-3xl font-extrabold mb-2 text-primary flex items-center gap-2">
-            {{ articulo.detalle }}
-            <span class="ml-2 text-primary text-xs font-semibold">CODIGO: {{ articulo.codigo }}</span>
-          </h2>
-          <div class="mb-2 text-primary/80 whitespace-pre-line text-lg">
-            <span class="font-semibold">Descripción:</span>
-            <span class="ml-1">{{ articulo.comentarioTienda || 'Sin descripción' }}</span>
-          </div>
-          <div class="flex flex-wrap gap-2 mb-2">
-            <span class="inline-flex items-center px-2 py-1 rounded bg-success/10 text-success text-xs font-semibold">
-              <i class="pi pi-tag mr-1"></i> {{ articulo.rubro }}
-            </span>
-            <span class="inline-flex items-center px-2 py-1 rounded bg-warning/10 text-warning text-xs font-semibold">
-              <i class="pi pi-truck mr-1"></i> {{ articulo.proveedor }}
-            </span>
-            <span class="inline-flex items-center px-2 py-1 rounded bg-accent/10 text-accent text-xs font-semibold">
-              <i class="pi pi-star mr-1"></i> {{ articulo.marca }}
-            </span>
+
+        <!-- Información -->
+        <div class="info-col">
+          <span class="eyebrow">{{ articulo.rubro || 'Producto' }}</span>
+          <h1>{{ articulo.detalle }}</h1>
+          <p class="codigo">Código: <b>{{ articulo.codigo }}</b></p>
+
+          <p class="desc">{{ articulo.comentarioTienda || 'Sin descripción' }}</p>
+
+          <div class="tags">
+            <span v-if="articulo.rubro"><i class="pi pi-tag"></i> {{ articulo.rubro }}</span>
+            <span v-if="articulo.proveedor"><i class="pi pi-truck"></i> {{ articulo.proveedor }}</span>
+            <span v-if="articulo.marca"><i class="pi pi-star"></i> {{ articulo.marca }}</span>
           </div>
 
-          <!-- Mostrar stock disponible por depósito, talle y color si existen -->
-          <div v-if="stockDisponible.length" class="mb-2">
-            <h3 class="text-base font-bold text-success mb-1 flex items-center gap-1">
-              <i class="pi pi-box"></i> Stock disponible:
-            </h3>
-            <ul class="pl-4 text-success/80 text-sm space-y-1">
+          <div v-if="stockDisponible.length" class="stock">
+            <h3><i class="pi pi-box"></i> Stock disponible</h3>
+            <ul>
               <li v-for="s in stockDisponible" :key="s.deposito_id + '-' + (s.talle || '') + '-' + (s.color || '')">
-                <span class="font-semibold">{{ s.deposito_nombre }}:</span>
-                <span v-if="s.talle" class="ml-2 text-xs text-primary px-2 py-0.5 rounded">Talle: </span>{{ s.talle }}
-                <span v-if="s.color" class="ml-2 text-xs text-primary px-2 py-0.5 rounded">Color: </span>{{ s.color }}
-                <span class="ml-2 text-xs text-primary px-2 py-0.5 rounded"> Stock: </span><strong>{{ s.stock }}</strong>
+                <span class="deposito">{{ s.deposito_nombre }}</span>
+                <span v-if="s.talle" class="meta">Talle: <b>{{ s.talle }}</b></span>
+                <span v-if="s.color" class="meta">Color: <b>{{ s.color }}</b></span>
+                <span class="meta">Stock: <b>{{ s.stock }}</b></span>
               </li>
             </ul>
           </div>
 
-          <div class="flex flex-col gap-2">
-            <div class="flex items-center gap-2">
-              <span class="font-semibold text-primary">Código:</span>
-              <span class="text-primary text-sm font-mono">{{ articulo.codigo }}</span>
-            </div>
-            <div class="flex items-center gap-3 mt-2">
-              <!-- Control de cantidad con botones laterales -->
-              <div class="flex items-center border border-primary/30 rounded-lg overflow-hidden bg-surface-0 dark:bg-surface-900">
-                <button 
-                  @click="decrementarCantidad" 
-                  :disabled="cantidad <= 1"
-                  class="px-3 py-2 bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
-                >
-                  <i class="pi pi-minus text-sm"></i>
-                </button>
-                <input 
-                  type="number" 
-                  v-model.number="cantidad" 
-                  min="1" 
-                  :max="stockDisponible.length ? stockDisponible[0].stock : 99" 
-                  class="w-16 px-3 py-2 text-center text-surface-900 dark:text-surface-0 border-none focus:outline-none bg-primary/10" 
-                  readonly
-                />
-                <button 
-                  @click="incrementarCantidad" 
-                  :disabled="cantidad >= (stockDisponible.length ? stockDisponible[0].stock : 99)"
-                  class="px-3 py-2 bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
-                >
-                  <i class="pi pi-plus text-sm"></i>
-                </button>
-              </div>
-              <button @click="agregarAlCarrito" class="px-4 py-2 rounded-full shadow-lg bg-primary text-white   hover:bg-success/80 hover:scale-105 transition-transform flex items-center gap-2">
-                <i class="pi pi-shopping-cart"></i> Agregar al carrito
+          <div class="precios">
+            <h3>Elegí tu lista de precios</h3>
+            <div class="precio-grid">
+              <button
+                v-for="key in ['precio1', 'precio2', 'precio3']"
+                :key="key"
+                v-show="Number(articulo[key]) > 0"
+                type="button"
+                class="precio"
+                :class="{ active: precioSeleccionado === key }"
+                @click="seleccionarPrecio(key)"
+              >
+                <span class="precio-label">{{ labels[key] }}</span>
+                <strong>{{ formatPrecio(articulo[key]) }}</strong>
+                <i v-if="precioSeleccionado === key" class="pi pi-check-circle check"></i>
               </button>
             </div>
           </div>
-        </div>
-      </div>
-      
-      <!-- Separador visual -->
-      <hr class="border-t-2 border-primary/20 my-6" />
-      
-      <!-- Sección de precios al final de la tarjeta -->
-      <div class="mt-8">
-        <h3 class="text-2xl font-bold text-primary mb-6 text-center">
-          <i class="pi pi-dollar mr-2"></i>Precios Disponibles
-        </h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-4xl mx-auto">
-          <div 
-            @click="seleccionarPrecio('precio1')"
-            :class="[
-              'rounded-xl shadow-lg p-6 border-l-4 flex flex-col items-center transform hover:scale-105 transition-all duration-300 cursor-pointer',
-              precioSeleccionado === 'precio1' 
-                ? 'bg-gradient-to-br from-success/20 to-success/30 border-success ring-2 ring-success/50' 
-                : 'bg-gradient-to-br from-primary/5 to-primary/15 border-primary hover:from-primary/10 hover:to-primary/20'
-            ]"
-          >
-            <span class="text-sm font-semibold mb-2 uppercase tracking-wide" :class="precioSeleccionado === 'precio1' ? 'text-success' : 'text-primary'">{{ labels.precio1 }}</span>
-            <span class="text-3xl font-bold" :class="precioSeleccionado === 'precio1' ? 'text-success' : 'text-primary'">{{ formatPrecio(articulo.precio1) }}</span>
-          </div>
-          <div 
-            @click="seleccionarPrecio('precio2')"
-            :class="[
-              'rounded-xl shadow-lg p-6 border-l-4 flex flex-col items-center transform hover:scale-105 transition-all duration-300 cursor-pointer',
-              precioSeleccionado === 'precio2' 
-                ? 'bg-gradient-to-br from-success/20 to-success/30 border-success ring-2 ring-success/50' 
-                : 'bg-gradient-to-br from-primary/5 to-primary/15 border-primary hover:from-primary/10 hover:to-primary/20'
-            ]"
-          >
-            <span class="text-sm font-semibold mb-2 uppercase tracking-wide" :class="precioSeleccionado === 'precio2' ? 'text-success' : 'text-primary'">{{ labels.precio2 }}</span>
-            <span class="text-3xl font-bold" :class="precioSeleccionado === 'precio2' ? 'text-success' : 'text-primary'">{{ formatPrecio(articulo.precio2) }}</span>
-          </div>
-          <div 
-            @click="seleccionarPrecio('precio3')"
-            :class="[
-              'rounded-xl shadow-lg p-6 border-l-4 flex flex-col items-center transform hover:scale-105 transition-all duration-300 cursor-pointer',
-              precioSeleccionado === 'precio3' 
-                ? 'bg-gradient-to-br from-success/20 to-success/30 border-success ring-2 ring-success/50' 
-                : 'bg-gradient-to-br from-primary/5 to-primary/15 border-primary hover:from-primary/10 hover:to-primary/20'
-            ]"
-          >
-            <span class="text-sm font-semibold mb-2 uppercase tracking-wide" :class="precioSeleccionado === 'precio3' ? 'text-success' : 'text-primary'">{{ labels.precio3 }}</span>
-            <span class="text-3xl font-bold" :class="precioSeleccionado === 'precio3' ? 'text-success' : 'text-primary'">{{ formatPrecio(articulo.precio3) }}</span>
+
+          <div class="compra">
+            <div class="qty">
+              <button type="button" :disabled="cantidad <= 1" aria-label="Restar" @click="decrementarCantidad">
+                <i class="pi pi-minus"></i>
+              </button>
+              <input
+                type="number"
+                v-model.number="cantidad"
+                min="1"
+                :max="stockDisponible.length ? stockDisponible[0].stock : 99"
+                readonly
+                aria-label="Cantidad"
+              />
+              <button
+                type="button"
+                :disabled="cantidad >= (stockDisponible.length ? stockDisponible[0].stock : 99)"
+                aria-label="Sumar"
+                @click="incrementarCantidad"
+              >
+                <i class="pi pi-plus"></i>
+              </button>
+            </div>
+            <button type="button" class="btn-gold" @click="agregarAlCarrito">
+              <i class="pi pi-shopping-cart"></i>
+              Agregar al carrito
+            </button>
           </div>
         </div>
-      </div>
+      </article>
 
-      <!-- Separador visual -->
-      <hr class="border-t-2 border-primary/20 my-6" />
+      <!-- Comentarios -->
+      <section class="comentarios">
+        <header>
+          <span class="eyebrow">Opiniones</span>
+          <h2>Comentarios</h2>
+        </header>
 
-      <!-- Sección de comentarios -->
-      <div class="mt-8 max-w-2xl mx-auto">
-        <h3 class="text-2xl font-bold text-primary mb-6 flex items-center gap-2">
-          <i class="pi pi-comments"></i> Comentarios
-        </h3>
-
-        <div class="flex flex-col gap-2 mb-6">
+        <div class="comentario-form">
           <textarea
             v-model="nuevoComentario"
             rows="3"
-            placeholder="Escribe tu comentario..."
-            class="w-full px-4 py-3 rounded-lg border border-surface-300 bg-surface-0 dark:bg-surface-900 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+            placeholder="Escribí tu comentario..."
           ></textarea>
-          <div class="flex justify-end">
+          <div class="form-actions">
             <button
-              @click="enviarComentario"
+              type="button"
+              class="btn-gold"
               :disabled="enviandoComentario || !nuevoComentario.trim()"
-              class="px-4 py-2 rounded-full bg-primary text-white font-semibold hover:bg-primary/80 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+              @click="enviarComentario"
             >
-              <i class="pi pi-send"></i> Enviar comentario
+              <i class="pi pi-send"></i>
+              Enviar comentario
             </button>
           </div>
         </div>
 
-        <div v-if="comentarios.length" class="flex flex-col gap-4">
-          <div v-for="c in comentarios" :key="c.id" class="rounded-lg shadow p-4 bg-surface-card border border-surface-300/50">
-            <p class="text-surface-content whitespace-pre-line">{{ c.comentario }}</p>
-            <span class="text-xs text-muted-color mt-2 block">{{ formatFecha(c.fecha) }}</span>
-          </div>
+        <div v-if="comentarios.length" class="lista-comentarios">
+          <article v-for="c in comentarios" :key="c.id" class="comentario">
+            <p>{{ c.comentario }}</p>
+            <span>{{ formatFecha(c.fecha) }}</span>
+          </article>
         </div>
-        <p v-else class="text-center text-muted-color py-4">Aún no hay comentarios. ¡Sé el primero en comentar!</p>
-      </div>
-    </div>
+        <p v-else class="sin-comentarios">Aún no hay comentarios. ¡Sé el primero en comentar!</p>
+      </section>
+    </template>
 
     <!-- Visor de imágenes ampliadas -->
     <Teleport to="body">
@@ -657,9 +600,443 @@ console.log('stocks', stockDisponible.value);
 </template>
 
 <style scoped>
-/* Si usas DaisyUI/Tailwind, las clases ya aplican los colores dinámicos. Si tienes variables CSS personalizadas, puedes mapearlas aquí. */
+.detalle {
+  --accent: #d8ae6a;
+  --accent2: #f1d39c;
+  --text: #f7f2e9;
+  --muted: #aaa49a;
+  color: var(--text);
+  padding: 20px 0 44px;
+}
+.volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 18px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: #151515;
+  border: 1px solid rgba(216, 174, 106, 0.25);
+  color: var(--accent2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease;
+}
+.volver:hover {
+  border-color: var(--accent);
+}
+.volver i {
+  font-size: 10px;
+}
+.estado {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 60px 16px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.estado.error {
+  color: #e9a2a2;
+  font-weight: 600;
+}
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 30px;
+  padding: 24px;
+  background: #151515;
+  border: 1px solid rgba(216, 174, 106, 0.16);
+  border-radius: 22px;
+}
+.media-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.foto {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border: 1px solid rgba(216, 174, 106, 0.18);
+  border-radius: 18px;
+  background: radial-gradient(circle at 50% 42%, #23211d, #0e0e0e);
+  padding: 14px;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: transform 0.3s ease;
+}
+.foto:hover img {
+  transform: scale(1.04);
+}
+.zoom-hint,
+.contador {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(9, 9, 9, 0.7);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(216, 174, 106, 0.28);
+  color: var(--accent2);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.zoom-hint {
+  bottom: 12px;
+  right: 12px;
+}
+.contador {
+  top: 12px;
+  right: 12px;
+}
+.thumbs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.thumb {
+  flex: 0 0 auto;
+  width: 62px;
+  height: 62px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(216, 174, 106, 0.18);
+  background: #101010;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.16s ease, border-color 0.16s ease;
+}
+.thumb.active,
+.thumb:hover {
+  opacity: 1;
+  border-color: var(--accent);
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 7px;
+}
+.info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.info-col h1 {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(24px, 3.2vw, 34px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+.codigo {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+}
+.codigo b {
+  color: var(--accent2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.desc {
+  margin: 0;
+  color: #d8d2c6;
+  font-size: 13.5px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.tags span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 174, 106, 0.25);
+  background: rgba(216, 174, 106, 0.06);
+  color: #e7dcc6;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.tags i {
+  color: var(--accent);
+  font-size: 10px;
+}
+.stock {
+  padding: 13px 15px;
+  border: 1px solid rgba(159, 214, 168, 0.2);
+  border-radius: 14px;
+  background: rgba(159, 214, 168, 0.04);
+}
+.stock h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #9fd6a8;
+}
+.stock ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.stock li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: #d5d0c5;
+}
+.deposito {
+  font-weight: 700;
+  color: #e7dcc6;
+}
+.meta b {
+  color: var(--accent2);
+}
+.precios h3 {
+  margin: 0 0 9px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.precio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 9px;
+}
+.precio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 13px;
+  text-align: left;
+  border-radius: 13px;
+  border: 1px solid rgba(216, 174, 106, 0.2);
+  background: #101010;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.precio:hover {
+  border-color: rgba(216, 174, 106, 0.5);
+}
+.precio.active {
+  border-color: var(--accent);
+  background: linear-gradient(150deg, rgba(216, 174, 106, 0.16), rgba(216, 174, 106, 0.04));
+  box-shadow: inset 0 0 0 1px rgba(216, 174, 106, 0.35);
+}
+.precio-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.precio strong {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--accent2);
+}
+.precio .check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  font-size: 12px;
+  color: var(--accent);
+}
+.compra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(216, 174, 106, 0.14);
+}
+.qty {
+  display: flex;
+  align-items: center;
+  border: 1px solid rgba(216, 174, 106, 0.28);
+  border-radius: 999px;
+  overflow: hidden;
+  background: #0f0f0f;
+}
+.qty button {
+  width: 38px;
+  height: 42px;
+  border: 0;
+  background: transparent;
+  color: var(--accent2);
+  cursor: pointer;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.qty button:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+.qty input {
+  width: 42px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  outline: none;
+  -moz-appearance: textfield;
+}
+.qty input::-webkit-outer-spin-button,
+.qty input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.btn-gold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(110deg, var(--accent2), var(--accent));
+  color: #17140e;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(216, 174, 106, 0.16);
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+.btn-gold:hover:not(:disabled) {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+}
+.btn-gold:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
 
-/* ---------- Visor de imágenes (lightbox) ---------- */
+/* ---------- comentarios ---------- */
+.comentarios {
+  margin-top: 18px;
+  padding: 22px 24px;
+  background: #151515;
+  border: 1px solid rgba(216, 174, 106, 0.14);
+  border-radius: 20px;
+}
+.comentarios header {
+  margin-bottom: 14px;
+}
+.comentarios h2 {
+  margin: 7px 0 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.comentario-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 13px 15px;
+  border-radius: 13px;
+  border: 1px solid rgba(170, 164, 154, 0.3);
+  background: #1d1d1d;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+  outline: none;
+}
+.comentario-form textarea:focus {
+  border-color: var(--accent);
+}
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.lista-comentarios {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 16px;
+}
+.comentario {
+  padding: 13px 15px;
+  border-radius: 13px;
+  background: #101010;
+  border: 1px solid rgba(216, 174, 106, 0.12);
+}
+.comentario p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #ddd7cb;
+  white-space: pre-line;
+}
+.comentario span {
+  display: block;
+  margin-top: 7px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.sin-comentarios {
+  margin: 14px 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12.5px;
+  padding: 12px;
+}
+
+/* ---------- visor de imágenes (lightbox) ---------- */
 .lightbox {
   position: fixed;
   inset: 0;
@@ -670,7 +1047,7 @@ console.log('stocks', stockDisponible.value);
   justify-content: center;
   gap: 14px;
   padding: 56px 16px 20px;
-  background: rgba(4, 10, 7, 0.95);
+  background: rgba(6, 6, 6, 0.96);
   backdrop-filter: blur(6px);
   touch-action: pan-y;
   overflow: hidden;
@@ -680,7 +1057,7 @@ console.log('stocks', stockDisponible.value);
   max-height: 70vh;
   object-fit: contain;
   border-radius: 12px;
-  background: #101a15;
+  background: #0a0a0a;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
   transform-origin: center center;
   transition: transform 0.18s ease;
@@ -702,8 +1079,8 @@ console.log('stocks', stockDisponible.value);
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(15, 28, 22, 0.88);
-  border: 1px solid rgba(74, 222, 128, 0.35);
+  background: rgba(21, 21, 21, 0.9);
+  border: 1px solid rgba(216, 174, 106, 0.35);
 }
 .lb-zoom-btn {
   width: 32px;
@@ -711,7 +1088,7 @@ console.log('stocks', stockDisponible.value);
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #4ade80;
+  color: #f1d39c;
   font-size: 0.85rem;
   cursor: pointer;
   display: flex;
@@ -719,7 +1096,7 @@ console.log('stocks', stockDisponible.value);
   justify-content: center;
 }
 .lb-zoom-btn:hover:not(:disabled) {
-  background: rgba(34, 197, 94, 0.2);
+  background: rgba(216, 174, 106, 0.2);
 }
 .lb-zoom-btn:disabled {
   opacity: 0.3;
@@ -729,14 +1106,14 @@ console.log('stocks', stockDisponible.value);
   min-width: 52px;
   border: 0;
   background: transparent;
-  color: #cbd8d0;
+  color: #ded8cc;
   font-size: 0.72rem;
   font-weight: 800;
   cursor: pointer;
   font-variant-numeric: tabular-nums;
 }
 .lb-zoom-valor:hover {
-  color: #4ade80;
+  color: #f1d39c;
 }
 .lb-btn {
   position: fixed;
@@ -744,9 +1121,9 @@ console.log('stocks', stockDisponible.value);
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  border: 1px solid rgba(74, 222, 128, 0.35);
-  background: rgba(15, 28, 22, 0.88);
-  color: #4ade80;
+  border: 1px solid rgba(216, 174, 106, 0.35);
+  background: rgba(21, 21, 21, 0.9);
+  color: #f1d39c;
   font-size: 1rem;
   cursor: pointer;
   display: flex;
@@ -755,7 +1132,7 @@ console.log('stocks', stockDisponible.value);
   transition: background 0.18s ease, transform 0.18s ease;
 }
 .lb-btn:hover {
-  background: rgba(34, 197, 94, 0.25);
+  background: rgba(216, 174, 106, 0.25);
   transform: scale(1.06);
 }
 .lb-close {
@@ -791,7 +1168,7 @@ console.log('stocks', stockDisponible.value);
 }
 .lb-caption {
   font-size: 0.8rem;
-  color: #cbd8d0;
+  color: #ded8cc;
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -801,8 +1178,8 @@ console.log('stocks', stockDisponible.value);
   flex: 0 0 auto;
   font-size: 0.72rem;
   font-weight: 800;
-  color: #052e16;
-  background: #4ade80;
+  color: #17140e;
+  background: #f1d39c;
   padding: 2px 10px;
   border-radius: 999px;
 }
@@ -831,11 +1208,25 @@ console.log('stocks', stockDisponible.value);
   transition: opacity 0.18s ease;
 }
 .lb-thumb.active {
-  border-color: #4ade80;
+  border-color: #f1d39c;
 }
 .lb-thumb.active img,
 .lb-thumb:hover img {
   opacity: 1;
+}
+
+@media (max-width: 820px) {
+  .card {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding: 16px;
+  }
+  .foto {
+    padding: 10px;
+  }
+  .comentarios {
+    padding: 18px 16px;
+  }
 }
 @media (max-height: 620px) {
   .lb-thumbs {

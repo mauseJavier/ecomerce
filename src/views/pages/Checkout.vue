@@ -389,21 +389,21 @@ async function enviarPedido() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #1a2a22;
-  color: #e8eee9;
+  background: #151515;
+  color: #f7f2e9;
   text-decoration: none;
 }
 .checkout-header h1 {
   margin: 0;
   font-size: 1.25rem;
   font-weight: 800;
-  color: #e8eee9;
+  color: #f7f2e9;
 }
 .empty,
 .ok {
   text-align: center;
   padding: 48px 16px;
-  color: #9cb3a6;
+  color: #aaa49a;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -411,17 +411,17 @@ async function enviarPedido() {
 }
 .ok i {
   font-size: 48px;
-  color: #4ade80;
+  color: #f1d39c;
 }
 .ok p {
   margin: 0;
-  color: #e8eee9;
+  color: #f7f2e9;
   font-weight: 700;
   font-size: 1.1rem;
 }
 .link-btn {
-  background: #22c55e;
-  color: #052e16;
+  background: #d8ae6a;
+  color: #17140e;
   font-weight: 800;
   padding: 12px 28px;
   border-radius: 999px;
@@ -442,7 +442,7 @@ async function enviarPedido() {
   padding: 0 16px 16px;
 }
 .block {
-  background: #1a2a22;
+  background: #151515;
   border-radius: 16px;
   padding: 16px;
   margin-bottom: 12px;
@@ -451,7 +451,7 @@ async function enviarPedido() {
   margin: 0 0 14px;
   font-size: 15px;
   font-weight: 800;
-  color: #4ade80;
+  color: #f1d39c;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -460,7 +460,7 @@ async function enviarPedido() {
   align-items: center;
   gap: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid #24362c;
+  border-bottom: 1px solid #262626;
 }
 .item:last-child {
   border-bottom: 0;
@@ -471,7 +471,7 @@ async function enviarPedido() {
   height: 56px;
   object-fit: cover;
   border-radius: 10px;
-  background: #121a16;
+  background: #0f0f0f;
 }
 .item-info {
   flex: 1;
@@ -481,18 +481,18 @@ async function enviarPedido() {
   gap: 4px;
 }
 .item-info strong {
-  color: #e8eee9;
+  color: #f7f2e9;
   font-size: 14px;
 }
 .item-info span,
 .item em {
-  color: #9cb3a6;
+  color: #aaa49a;
   font-size: 13px;
   font-style: normal;
 }
 .item em {
   font-weight: 700;
-  color: #4ade80;
+  color: #f1d39c;
   white-space: nowrap;
 }
 label {
@@ -500,7 +500,7 @@ label {
   flex-direction: column;
   gap: 6px;
   margin-bottom: 12px;
-  color: #9cb3a6;
+  color: #aaa49a;
   font-size: 13px;
   font-weight: 600;
 }
@@ -508,16 +508,16 @@ label:last-child {
   margin-bottom: 0;
 }
 input {
-  border: 1px solid #2a4034;
-  background: #121a16;
-  color: #e8eee9;
+  border: 1px solid #3a332a;
+  background: #0f0f0f;
+  color: #f7f2e9;
   border-radius: 12px;
   padding: 12px 14px;
   font-size: 15px;
   outline: none;
 }
 input:focus {
-  border-color: #22c55e;
+  border-color: #d8ae6a;
 }
 .pagos {
   display: grid;
@@ -525,9 +525,9 @@ input:focus {
   gap: 10px;
 }
 .pago {
-  border: 1px solid #2a4034;
-  background: #121a16;
-  color: #9cb3a6;
+  border: 1px solid #3a332a;
+  background: #0f0f0f;
+  color: #aaa49a;
   border-radius: 14px;
   padding: 16px 10px;
   display: flex;
@@ -541,14 +541,14 @@ input:focus {
   font-size: 22px;
 }
 .pago.active {
-  border-color: #22c55e;
-  background: #22c55e18;
-  color: #4ade80;
+  border-color: #d8ae6a;
+  background: rgba(216, 174, 106, 0.12);
+  color: #f1d39c;
 }
 .alias {
   margin-top: 12px;
-  background: #121a16;
-  border: 1px dashed #22c55e55;
+  background: #0f0f0f;
+  border: 1px dashed rgba(216, 174, 106, 0.35);
   border-radius: 12px;
   padding: 12px 14px;
   display: flex;
@@ -558,18 +558,18 @@ input:focus {
 }
 .delivery-note {
   margin: 8px 0 0;
-  color: #4ade80;
+  color: #f1d39c;
   font-size: 13px;
   font-weight: 700;
 }
 .alias span {
-  color: #9cb3a6;
+  color: #aaa49a;
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
 }
 .alias strong {
-  color: #4ade80;
+  color: #f1d39c;
   font-size: 16px;
   letter-spacing: 0.02em;
   flex: 1;
@@ -577,8 +577,8 @@ input:focus {
 }
 .copy {
   border: 0;
-  background: #22c55e;
-  color: #052e16;
+  background: #d8ae6a;
+  color: #17140e;
   font-weight: 800;
   font-size: 12px;
   padding: 8px 12px;
@@ -598,8 +598,8 @@ input:focus {
   bottom: 0;
   margin: 0 -16px;
   padding: 12px 16px 16px;
-  background: #0f1c16;
-  border-top: 1px solid #1f3329;
+  background: #090909;
+  border-top: 1px solid rgba(216, 174, 106, 0.18);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -608,7 +608,7 @@ input:focus {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #9cb3a6;
+  color: #aaa49a;
   font-weight: 600;
 }
 .total.sub {
@@ -616,17 +616,17 @@ input:focus {
 }
 .total.sub strong {
   font-size: 14px;
-  color: #9cb3a6;
+  color: #aaa49a;
 }
 .total strong {
-  color: #4ade80;
+  color: #f1d39c;
   font-size: 1.25rem;
 }
 .confirm {
   width: 100%;
   border: 0;
-  background: #22c55e;
-  color: #052e16;
+  background: #d8ae6a;
+  color: #17140e;
   font-weight: 800;
   font-size: 1.05rem;
   padding: 14px;

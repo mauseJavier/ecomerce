@@ -2,6 +2,28 @@ import config from '@/config'
 import axios from 'axios'
 import { defineStore } from 'pinia'
 
+// La API devuelve el usuario de las redes (por ej. "DelfranPerfum") y no
+// siempre una URL completa. Se normaliza para que el link funcione siempre.
+function toSocialUrl(value, red) {
+  const raw = String(value || '').trim()
+  if (!raw) return ''
+  if (/^https?:\/\//i.test(raw)) return raw
+  const handle = raw.replace(/^@/, '').replace(/\s+/g, '')
+  if (!handle) return ''
+  return `https://www.${red}.com/${handle}`
+}
+
+// Normaliza un teléfono al formato internacional de WhatsApp. En Argentina
+// los móviles llevan un 9 después del 54 (54 9 <área> <número>): sin ese 9,
+// wa.me responde "el número no es válido".
+function toWhatsappPhone(raw) {
+  let digits = String(raw || '').replace(/\D/g, '')
+  if (!digits) return ''
+  if (!digits.startsWith('54')) digits = `54${digits.replace(/^0/, '')}`
+  const resto = digits.slice(2)
+  return resto.startsWith('9') ? digits : `549${resto}`
+}
+
 function normalizeEmpresa(raw) {
   if (!raw) return null
   const redes = raw.redes && typeof raw.redes === 'object' ? raw.redes : {}
@@ -32,21 +54,22 @@ export const useEmpresaStore = defineStore('empresa', {
   getters: {
     empresa: (s) => s.data,
     nombre: (s) => s.data?.razonSocial || config.nombreNegocio,
-    logoSrc: (s) => s.data?.logo_url || s.data?.logo || config.logo || '/favicon.ico',
+    // El logo configurado por entorno tiene prioridad sobre el que devuelve la
+    // API: permite reemplazar el logo de la empresa sin tocar el backend.
+    logoSrc: (s) => config.logo || s.data?.logo_url || s.data?.logo || '/favicon.ico',
     precioLabels: (s) => ({
       precio1: s.data?.precio1Nombre || config.precioLabels.precio1,
       precio2: s.data?.precio2Nombre || config.precioLabels.precio2,
       precio3: s.data?.precio3Nombre || config.precioLabels.precio3
     }),
-    instagram: (s) => s.data?.redes?.instagram || config.instagram || '',
-    facebook: (s) => s.data?.redes?.facebook || config.facebook || '',
+    instagram: (s) => toSocialUrl(s.data?.redes?.instagram || config.instagram, 'instagram'),
+    facebook: (s) => toSocialUrl(s.data?.redes?.facebook || config.facebook, 'facebook'),
     whatsappUrl: (s) => {
-      const fromRedes = s.data?.redes?.whatsapp
-      if (fromRedes) return fromRedes
-      const tel = s.data?.telefono || config.whatsapp.telefono
-      if (!tel) return ''
-      const digits = String(tel).replace(/\D/g, '')
-      const phone = digits.startsWith('54') ? digits : `54${digits}`
+      const fromRedes = String(s.data?.redes?.whatsapp || '').trim()
+      if (/^https?:\/\//i.test(fromRedes)) return fromRedes
+      const tel = fromRedes || s.data?.telefono || config.whatsapp.telefono
+      const phone = toWhatsappPhone(tel)
+      if (!phone) return ''
       return `https://wa.me/${phone}?text=${encodeURIComponent(config.whatsapp.mensaje)}`
     },
     tieneDelivery: (s) => Boolean(s.data?.delivery),

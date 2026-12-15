@@ -187,19 +187,19 @@ function reintentar() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #1a2a22;
-  color: #e8eee9;
+  background: #151515;
+  color: #f7f2e9;
   text-decoration: none;
 }
 .resultado-header h1 {
   margin: 0;
   font-size: 1.25rem;
   font-weight: 800;
-  color: #e8eee9;
+  color: #f7f2e9;
 }
 .card {
   margin: 8px 16px;
-  background: #1a2a22;
+  background: #151515;
   border: 1px solid transparent;
   border-radius: 16px;
   padding: 32px 20px;
@@ -213,10 +213,10 @@ function reintentar() {
   font-size: 56px;
 }
 .card.aprobado {
-  border-color: #22c55e55;
+  border-color: rgba(216, 174, 106, 0.35);
 }
 .card.aprobado .icon {
-  color: #4ade80;
+  color: #f1d39c;
 }
 .card.pendiente {
   border-color: #facc1555;
@@ -231,21 +231,21 @@ function reintentar() {
   color: #f87171;
 }
 .card.sinDatos {
-  border-color: #9cb3a655;
+  border-color: #aaa49a55;
 }
 .card.sinDatos .icon {
-  color: #9cb3a6;
+  color: #aaa49a;
 }
 .card h2 {
   margin: 0;
   font-size: 1.25rem;
   font-weight: 800;
-  color: #e8eee9;
+  color: #f7f2e9;
 }
 .detalle {
   margin: 0;
   max-width: 380px;
-  color: #9cb3a6;
+  color: #aaa49a;
   line-height: 1.5;
 }
 .datos {
@@ -265,11 +265,11 @@ function reintentar() {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #9cb3a6;
+  color: #aaa49a;
 }
 .datos dd {
   margin: 0;
-  color: #e8eee9;
+  color: #f7f2e9;
   font-weight: 700;
 }
 .acciones {
@@ -294,12 +294,12 @@ function reintentar() {
   cursor: pointer;
 }
 .btn.principal {
-  background: #22c55e;
-  color: #052e16;
+  background: #d8ae6a;
+  color: #17140e;
 }
 .btn.secundario {
   background: transparent;
-  border: 1px solid #2a4034;
-  color: #9cb3a6;
+  border: 1px solid #3a332a;
+  color: #aaa49a;
 }
 </style>

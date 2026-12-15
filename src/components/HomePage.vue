@@ -15,29 +15,43 @@ const empresaStore = useEmpresaStore();
 const { empresa, nombre, logoSrc } = storeToRefs(empresaStore);
 const { items } = storeToRefs(cart);
 
-const AUTOPLAY_MS = 4000;
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Velocidad de desplazamiento continuo (px por segundo)
+const AUTOPLAY_SPEED = 78;
+const AUTOPLAY_SPEED_HOVER = 30;
 
-const loading = ref(true);
 const error = ref('');
 const rubros = ref([]);
 const destacados = ref([]);
-const totalProductos = ref(0);
 const searchTerm = ref('');
 const stripRef = ref(null);
-let autoplayTimer = null;
-let reanudarTimer = null;
-let observer = null;
+const hovered = ref(false);
+const duplicar = ref(false);
+let rafId = null;
+let ultimoFrame = null;
+let posicion = 0;
+let pausaHasta = 0;
+
+// Se duplican las tarjetas para que el bucle sea continuo, sin saltos
+const stripItems = computed(() => (duplicar.value ? [...destacados.value, ...destacados.value] : destacados.value));
 
 const totalArticulos = computed(() => items.value.reduce((sum, i) => sum + (i.cantidad || 1), 0));
 const whatsappHref = computed(() => empresaStore.whatsappUrl);
+const instagramHref = computed(() => empresaStore.instagram);
 const tieneDelivery = computed(() => empresaStore.tieneDelivery);
 
 const subtitulo = computed(() => {
     const slogan = config.slogan || empresa.value?.paginaEmpresa || '';
     if (slogan) return slogan;
-    if (totalProductos.value) return `${totalProductos.value} productos disponibles en ${rubros.value.length} rubros.`;
     return 'Explorá nuestros rubros y comprá en minutos.';
+});
+
+const tickerItems = computed(() => {
+    const t = [];
+    if (tieneDelivery.value) t.push('Envíos a domicilio');
+    t.push('Efectivo, transferencia y Mercado Pago');
+    t.push(`Horario ${horarioTexto.value}`);
+    if (empresa.value?.domicilio) t.push(empresa.value.domicilio);
+    return t;
 });
 
 const mapsSearchUrl = computed(() => {
@@ -74,13 +88,8 @@ function formatPrecio(valor) {
     return numero.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' });
 }
 
-function rubroLink(nombreRubro) {
-    return { path: '/productos', query: { cat: nombreRubro } };
-}
-
-function onCoverError(rubro) {
-    const siguiente = (rubro.imagenes || []).find((url) => url !== rubro.imagen);
-    rubro.imagen = siguiente || '';
+function irAlCatalogo(cat) {
+    router.push({ path: '/productos', query: cat ? { cat } : {} });
 }
 
 function onImageError(event) {
@@ -109,23 +118,19 @@ function agregar(producto, event) {
 }
 
 async function cargar() {
-    loading.value = true;
     error.value = '';
     try {
         const data = await RubrosService.getHome(10);
         rubros.value = data.rubros;
         destacados.value = data.destacados;
-        totalProductos.value = data.totalProductos;
         if (!data.rubros.length && !data.destacados.length) {
             error.value = 'Todavía no hay productos publicados.';
         }
     } catch {
         error.value = 'No pudimos cargar el catálogo. Probá de nuevo en unos minutos.';
-    } finally {
-        loading.value = false;
     }
     await nextTick();
-    observarCarrusel();
+    medirCarrusel();
     iniciarAutoplay();
 }
 
@@ -135,119 +140,203 @@ function pasoDelCarrusel() {
     if (!el) return 240;
     const tarjeta = el.querySelector('.prod');
     const estilos = getComputedStyle(el);
-    const gap = parseFloat(estilos.columnGap || estilos.gap) || 12;
-    return (tarjeta ? tarjeta.getBoundingClientRect().width : 200) + gap;
+    const gap = parseFloat(estilos.columnGap || estilos.gap) || 14;
+    return (tarjeta ? tarjeta.getBoundingClientRect().width : 220) + gap;
 }
 
-function avanzarAutoplay() {
+// Ancho de una vuelta completa del carrusel (todas las tarjetas)
+function anchoConjunto() {
+    return pasoDelCarrusel() * destacados.value.length;
+}
+
+// Si el contenido no supera el ancho visible, se duplica para poder girar en bucle
+function medirCarrusel() {
     const el = stripRef.value;
-    if (!el) return;
-    const maximo = el.scrollWidth - el.clientWidth;
-    if (maximo <= 4) return;
-    if (el.scrollLeft >= maximo - 4) {
-        el.scrollTo({ left: 0, behavior: 'smooth' });
-    } else {
-        el.scrollBy({ left: pasoDelCarrusel(), behavior: 'smooth' });
+    if (!el || !destacados.value.length) return;
+    const necesita = anchoConjunto() > el.clientWidth + 8;
+    if (necesita === duplicar.value) return;
+    duplicar.value = necesita;
+    posicion = 0;
+    nextTick(() => {
+        if (stripRef.value) stripRef.value.scrollLeft = 0;
+        iniciarAutoplay();
+    });
+}
+
+function tick(ts) {
+    const el = stripRef.value;
+    if (!el) {
+        rafId = null;
+        return;
     }
+    if (ultimoFrame == null) ultimoFrame = ts;
+    // Se limita el salto para que un frame perdido no acelere el desplazamiento
+    const dt = Math.min(ts - ultimoFrame, 64);
+    ultimoFrame = ts;
+
+    if (Date.now() < pausaHasta) {
+        // Durante una pausa (arrastre o flechas) se sigue la posición real
+        posicion = el.scrollLeft;
+        rafId = requestAnimationFrame(tick);
+        return;
+    }
+
+    const vuelta = anchoConjunto();
+    if (!vuelta) {
+        rafId = null;
+        return;
+    }
+
+    const velocidad = hovered.value ? AUTOPLAY_SPEED_HOVER : AUTOPLAY_SPEED;
+    posicion += (velocidad * dt) / 1000;
+
+    // Al completar una vuelta se reinicia sin salto visible
+    if (posicion >= vuelta) posicion -= vuelta;
+    if (posicion < 0) posicion += vuelta;
+
+    el.scrollLeft = posicion;
+    rafId = requestAnimationFrame(tick);
 }
 
 function detenerAutoplay() {
-    if (autoplayTimer) {
-        clearInterval(autoplayTimer);
-        autoplayTimer = null;
+    if (rafId != null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
     }
 }
 
 function iniciarAutoplay() {
     detenerAutoplay();
-    clearTimeout(reanudarTimer);
-    if (reduceMotion || !stripRef.value) return;
-    autoplayTimer = setInterval(avanzarAutoplay, AUTOPLAY_MS);
+    const el = stripRef.value;
+    if (!el || document.hidden) return;
+    if (el.scrollWidth <= el.clientWidth + 1) return;
+    ultimoFrame = null;
+    posicion = el.scrollLeft;
+    rafId = requestAnimationFrame(tick);
 }
 
 function pausarPorInteraccion() {
-    detenerAutoplay();
-    clearTimeout(reanudarTimer);
-    reanudarTimer = setTimeout(iniciarAutoplay, 8000);
+    pausaHasta = Date.now() + 4000;
+    ultimoFrame = null;
 }
 
-// El carrusel solo avanza cuando está a la vista
-function observarCarrusel() {
-    if (!stripRef.value || !('IntersectionObserver' in window)) return;
-    observer?.disconnect();
-    observer = new IntersectionObserver(
-        ([entrada]) => {
-            if (entrada.isIntersecting) iniciarAutoplay();
-            else detenerAutoplay();
-        },
-        { threshold: 0.25 }
-    );
-    observer.observe(stripRef.value);
+// Al volver a la pestaña, el carrusel retoma solo
+function onVisibilityChange() {
+    if (document.hidden) detenerAutoplay();
+    else iniciarAutoplay();
 }
 
 function scrollDestacados(dir) {
     const el = stripRef.value;
     if (!el) return;
-    el.scrollBy({ left: dir * pasoDelCarrusel(), behavior: 'smooth' });
-    iniciarAutoplay();
+    const vuelta = anchoConjunto();
+    let destino = el.scrollLeft + dir * pasoDelCarrusel();
+    if (vuelta > 0) destino = ((destino % vuelta) + vuelta) % vuelta;
+    posicion = destino;
+    pausaHasta = Date.now() + 500;
+    ultimoFrame = null;
+    el.scrollTo({ left: destino, behavior: 'smooth' });
+}
+
+let resizeTimer = null;
+function onResize() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(medirCarrusel, 200);
 }
 
 onMounted(() => {
     empresaStore.fetchEmpresa();
     cargar();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('resize', onResize);
 });
 
 onUnmounted(() => {
     detenerAutoplay();
-    clearTimeout(reanudarTimer);
-    observer?.disconnect();
+    clearTimeout(resizeTimer);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('resize', onResize);
 });
 </script>
 
 <template>
     <div class="home">
         <header class="topbar">
-            <router-link to="/" class="brand">
-                <img :src="logoSrc" :alt="nombre" class="logo" />
-                <span class="brand-text">
-                    <strong>{{ nombre }}</strong>
-                    <em :class="['estado', abierto ? 'open' : 'closed']">
-                        <i class="pi pi-circle-fill"></i>
-                        {{ abierto ? 'Abierto ahora' : 'Cerrado' }}
-                    </em>
-                </span>
-            </router-link>
-            <a v-if="whatsappHref" :href="whatsappHref" target="_blank" rel="noopener noreferrer" class="icon-btn wa" title="WhatsApp">
-                <i class="pi pi-whatsapp"></i>
-            </a>
-            <router-link to="/carrito" class="icon-btn" title="Carrito">
-                <i class="pi pi-shopping-cart"></i>
-                <span v-if="totalArticulos" class="badge">{{ totalArticulos }}</span>
-            </router-link>
+            <div class="wrap topbar-inner">
+                <em :class="['estado', abierto ? 'open' : 'closed']">
+                    <i class="pi pi-circle-fill"></i>
+                    {{ abierto ? 'Abierto ahora' : 'Cerrado' }}
+                </em>
+                <router-link to="/" class="brand" aria-label="Ir al inicio">
+                    <img :src="logoSrc" :alt="nombre" class="logo" />
+                </router-link>
+                <div class="actions">
+                    <a v-if="whatsappHref" :href="whatsappHref" target="_blank" rel="noopener noreferrer" class="icon-btn" title="WhatsApp">
+                        <i class="pi pi-whatsapp"></i>
+                    </a>
+                    <a v-if="instagramHref" :href="instagramHref" target="_blank" rel="noopener noreferrer" class="icon-btn ig" title="Instagram">
+                        <i class="pi pi-instagram"></i>
+                    </a>
+                    <router-link to="/carrito" class="icon-btn cart" title="Carrito">
+                        <i class="pi pi-shopping-cart"></i>
+                        <span v-if="totalArticulos" class="badge">{{ totalArticulos }}</span>
+                    </router-link>
+                </div>
+            </div>
         </header>
 
-        <main class="wrap">
+        <main class="wrap main">
             <section class="hero">
-                <img class="hero-logo" :src="logoSrc" :alt="nombre" />
-                <div class="hero-text">
-                    <h1>{{ nombre }}</h1>
-                    <p>{{ subtitulo }}</p>
-                    <div class="hero-chips">
-                        <span v-if="tieneDelivery" class="chip"><i class="pi pi-truck"></i> Delivery</span>
-                        <span v-if="empresa?.domicilio" class="chip"><i class="pi pi-map-marker"></i> {{ empresa.domicilio }}</span>
+                <span class="eyebrow">Catálogo online</span>
+                <h1>Tu Sello personal</h1>
+                <p class="tagline">Fragancias 100% originales</p>
+                <p>{{ subtitulo }}</p>
+                <div class="hero-actions">
+                    <router-link to="/productos" class="btn-gold">
+                        Ver catálogo
+                        <i class="pi pi-arrow-right"></i>
+                    </router-link>
+                    <a v-if="whatsappHref" :href="whatsappHref" target="_blank" rel="noopener noreferrer" class="btn-ghost">
+                        <i class="pi pi-whatsapp"></i>
+                        Consultar
+                    </a>
+                </div>
+                <ul class="hero-trust">
+                    <li v-if="tieneDelivery"><i class="pi pi-truck"></i> Envíos</li>
+                    <li><i class="pi pi-credit-card"></i> Efectivo, transferencia y Mercado Pago</li>
+                    <li><i class="pi pi-clock"></i> {{ horarioTexto }}</li>
+                </ul>
+            </section>
+
+            <div v-if="tickerItems.length" class="ticker" aria-hidden="true">
+                <div class="ticker-track">
+                    <div v-for="n in 2" :key="n" class="ticker-group">
+                        <template v-for="(t, i) in tickerItems" :key="`${n}-${i}`">
+                            <span>{{ t }}</span>
+                            <i>✦</i>
+                        </template>
                     </div>
                 </div>
-                <router-link to="/productos" class="hero-cta">
-                    Ver catálogo
-                    <i class="pi pi-arrow-right"></i>
-                </router-link>
-            </section>
+            </div>
 
             <form class="search" @submit.prevent="buscar">
                 <i class="pi pi-search"></i>
                 <input v-model="searchTerm" type="search" placeholder="Buscar producto, marca o código..." />
                 <button type="submit" aria-label="Buscar"><i class="pi pi-arrow-right"></i></button>
             </form>
+
+            <nav class="chips" aria-label="Rubros">
+                <button type="button" class="chip" @click="irAlCatalogo()">Todos</button>
+                <button
+                    v-for="rubro in rubros"
+                    :key="rubro.nombre"
+                    type="button"
+                    class="chip"
+                    @click="irAlCatalogo(rubro.nombre)"
+                >
+                    {{ rubro.nombre }}
+                </button>
+            </nav>
 
             <div v-if="error" class="aviso">
                 <i class="pi pi-exclamation-circle"></i>
@@ -256,15 +345,25 @@ onUnmounted(() => {
 
             <section v-if="destacados.length" class="sect">
                 <div class="sect-head">
-                    <h2>Destacados</h2>
+                    <div>
+                        <span class="section-label">Selección</span>
+                        <h2>Destacados</h2>
+                    </div>
                     <div class="arrows">
                         <button type="button" aria-label="Anterior" @click="scrollDestacados(-1)"><i class="pi pi-chevron-left"></i></button>
                         <button type="button" aria-label="Siguiente" @click="scrollDestacados(1)"><i class="pi pi-chevron-right"></i></button>
                     </div>
                 </div>
 
-                <div ref="stripRef" class="strip" @mouseenter="detenerAutoplay" @mouseleave="iniciarAutoplay" @touchstart.passive="pausarPorInteraccion">
-                    <article v-for="p in destacados" :key="p.id" class="prod" @click="verDetalle(p)">
+                <div
+                    ref="stripRef"
+                    class="strip"
+                    @mouseenter="hovered = true"
+                    @mouseleave="hovered = false"
+                    @touchstart.passive="pausarPorInteraccion"
+                    @touchend.passive="pausarPorInteraccion"
+                >
+                    <article v-for="(p, i) in stripItems" :key="`${p.id}-${i}`" class="prod" @click="verDetalle(p)">
                         <div class="ph">
                             <div class="ph-fallback"><img :src="logoSrc" alt="" /></div>
                             <img :src="RubrosService.primeraImagen(p)" :alt="p.detalle" loading="lazy" @error="onImageError" />
@@ -273,35 +372,41 @@ onUnmounted(() => {
                             </button>
                         </div>
                         <div class="body">
-                            <h3>{{ p.detalle }}</h3>
                             <span v-if="p.marca" class="marca">{{ p.marca }}</span>
+                            <h3>{{ p.detalle }}</h3>
                             <strong>{{ formatPrecio(p.precio1) }}</strong>
                         </div>
                     </article>
                 </div>
             </section>
 
-            <section class="sect">
-                <div class="sect-head">
-                    <h2>Rubros</h2>
-                    <router-link to="/productos">Ver todo <i class="pi pi-arrow-right"></i></router-link>
+            <section class="steps">
+                <div class="steps-head">
+                    <span class="section-label">Compra simple</span>
+                    <h2>Cómo comprar</h2>
                 </div>
-
-                <div v-if="loading" class="rubros">
-                    <div v-for="n in 6" :key="n" class="rubro skeleton"></div>
-                </div>
-
-                <div v-else-if="rubros.length" class="rubros">
-                    <router-link v-for="rubro in rubros" :key="rubro.nombre" class="rubro" :to="rubroLink(rubro.nombre)">
-                        <div class="rubro-fallback"><img :src="logoSrc" alt="" /></div>
-                        <img v-if="rubro.imagen" class="rubro-img" :src="rubro.imagen" :alt="rubro.nombre" loading="lazy" @error="onCoverError(rubro)" />
-                        <span class="shade"></span>
-                        <span v-if="rubro.total" class="count">{{ rubro.total }}</span>
-                        <span class="label">
-                            <b>{{ rubro.nombre }}</b>
-                            <small>{{ rubro.producto?.detalle || `${rubro.total} productos` }}</small>
-                        </span>
-                    </router-link>
+                <div class="steps-grid">
+                    <article>
+                        <i>1</i>
+                        <div>
+                            <b>Elegí tus productos</b>
+                            <p>Buscá por nombre, marca o rubro y sumá lo que necesites.</p>
+                        </div>
+                    </article>
+                    <article>
+                        <i>2</i>
+                        <div>
+                            <b>Revisá tu carrito</b>
+                            <p>Ajustá cantidades y elegí retiro o envío a domicilio.</p>
+                        </div>
+                    </article>
+                    <article>
+                        <i>3</i>
+                        <div>
+                            <b>Confirmá el pedido</b>
+                            <p>Pagá en efectivo, por transferencia o con Mercado Pago.</p>
+                        </div>
+                    </article>
                 </div>
             </section>
 
@@ -316,15 +421,11 @@ onUnmounted(() => {
                 </div>
                 <div>
                     <i class="pi pi-clock"></i>
-                    <span
-                        ><b>Horario</b><small>{{ horarioTexto }}</small></span
-                    >
+                    <span><b>Horario</b><small>{{ horarioTexto }}</small></span>
                 </div>
                 <a v-if="mapsSearchUrl" :href="mapsSearchUrl" target="_blank" rel="noopener noreferrer">
                     <i class="pi pi-map-marker"></i>
-                    <span
-                        ><b>Ubicación</b><small>{{ empresa.domicilio }}</small></span
-                    >
+                    <span><b>Ubicación</b><small>{{ empresa.domicilio }}</small></span>
                 </a>
             </section>
 
@@ -340,7 +441,8 @@ onUnmounted(() => {
                         <i class="pi pi-facebook"></i>
                     </a>
                 </div>
-                <p>{{ nombre }} · Tienda online</p>
+                <p><strong>{{ nombre }}</strong> · Tienda online</p>
+                <p class="footer-lugar">desde Las Lajas, Neuquén</p>
             </footer>
         </main>
         <CartFloat />
@@ -349,17 +451,28 @@ onUnmounted(() => {
 
 <style scoped>
 .home {
+    --bg: #090909;
+    --panel: #151515;
+    --panel2: #1d1d1d;
+    --accent: #d8ae6a;
+    --accent2: #f1d39c;
+    --text: #f7f2e9;
+    --muted: #aaa49a;
+    --line: rgba(216, 174, 106, 0.2);
     min-height: 100vh;
-    background: #0d1512;
-    color: #e8eee9;
-    font-family: Inter, system-ui, sans-serif;
-    /* Deja lugar para la burbuja flotante del carrito */
-    padding-bottom: 84px;
+    background:
+        radial-gradient(circle at 50% -10%, rgba(216, 174, 106, 0.14), transparent 34rem),
+        var(--bg);
+    color: var(--text);
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    padding-bottom: 96px;
 }
 .wrap {
-    max-width: 1040px;
+    width: min(calc(100% - 32px), 1120px);
     margin: 0 auto;
-    padding: 0 16px 24px;
+}
+.main {
+    padding-bottom: 32px;
 }
 
 /* ---------- topbar ---------- */
@@ -367,393 +480,409 @@ onUnmounted(() => {
     position: sticky;
     top: 0;
     z-index: 30;
-    display: flex;
+    background: rgba(9, 9, 9, 0.9);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--line);
+}
+.topbar-inner {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    gap: 8px;
-    padding: 10px 16px;
-    background: rgba(15, 28, 22, 0.94);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid #22332a;
+    gap: 12px;
+    height: 108px;
 }
 .brand {
     display: flex;
     align-items: center;
-    gap: 10px;
-    flex: 1;
+    justify-content: center;
     min-width: 0;
     text-decoration: none;
     color: inherit;
+    justify-self: center;
 }
 .logo {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
+    display: block;
+    height: 86px;
+    width: auto;
+    max-width: 60vw;
     object-fit: contain;
-    background: #1a2a22;
-    padding: 3px;
-    flex: 0 0 40px;
+    filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.55));
 }
-.brand-text {
+.actions {
     display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-.brand-text strong {
-    color: #4ade80;
-    font-size: 0.95rem;
-    line-height: 1.2;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    align-items: center;
+    gap: 9px;
+    justify-self: end;
 }
 .estado {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
+    justify-self: start;
     font-style: normal;
     font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: #121212;
+    white-space: nowrap;
 }
 .estado i {
-    font-size: 7px;
+    font-size: 6px;
 }
 .estado.open {
-    color: #4ade80;
+    color: #9fd6a8;
 }
 .estado.closed {
-    color: #f87171;
+    color: #d9a1a1;
 }
 .icon-btn {
     position: relative;
-    width: 38px;
-    height: 38px;
-    flex: 0 0 38px;
-    border: 0;
-    border-radius: 50%;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #1a2a22;
-    color: #4ade80;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
     font-size: 1.05rem;
     text-decoration: none;
     cursor: pointer;
+    transition: border-color 0.18s ease, color 0.18s ease;
 }
-.icon-btn.wa {
-    background: #25d366;
-    color: #04321a;
+.icon-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent2);
+}
+.icon-btn.cart {
+    color: var(--accent2);
+}
+.icon-btn.ig:hover {
+    color: #e1548a;
 }
 .badge {
     position: absolute;
-    top: -4px;
-    right: -4px;
-    background: #22c55e;
-    color: #052e16;
+    top: -5px;
+    right: -5px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #1a130a;
+    border: 2px solid var(--bg);
     font-size: 11px;
     font-weight: 800;
-    min-width: 18px;
-    height: 18px;
-    border-radius: 999px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0 4px;
 }
 
 /* ---------- hero ---------- */
 .hero {
-    margin: 16px 0 14px;
-    border-radius: 20px;
-    padding: 20px;
-    border: 1px solid #22332a;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 16px;
-    background: radial-gradient(120% 140% at 100% 0%, rgba(34, 197, 94, 0.2), transparent 55%), radial-gradient(90% 120% at 0% 100%, rgba(34, 197, 94, 0.08), transparent 60%), #16211c;
+    text-align: center;
+    padding: 44px 0 26px;
 }
-.hero-logo {
-    width: 74px;
-    height: 74px;
-    flex: 0 0 74px;
-    border-radius: 18px;
-    object-fit: contain;
-    background: #0b1510;
-    padding: 6px;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+.eyebrow,
+.section-label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
 }
-.hero-text {
-    min-width: 0;
+.hero h1 {
+    margin: 14px 0 14px;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: clamp(32px, 5vw, 58px);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.03em;
 }
-.hero-text h1 {
-    margin: 0 0 4px;
-    font-size: 1.3rem;
-    line-height: 1.15;
+.hero h1 em {
+    display: block;
+    font-style: normal;
+    color: var(--accent2);
 }
-.hero-text p {
-    margin: 0;
-    color: #9cb3a6;
-    font-size: 0.86rem;
+.hero p {
+    margin: 0 auto;
+    max-width: 52ch;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1.55;
 }
-.hero-chips {
+.hero .tagline {
+    margin: 4px auto 12px;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: clamp(14px, 1.6vw, 18px);
+    letter-spacing: 0.1em;
+    color: var(--accent2);
+}
+.hero-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 10px;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 24px;
 }
-.chip {
+.btn-gold,
+.btn-ghost {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: 0.72rem;
+    gap: 9px;
+    padding: 13px 22px;
+    border-radius: 999px;
+    font-size: 14px;
     font-weight: 700;
-    color: #4ade80;
-    background: rgba(34, 197, 94, 0.12);
-    border: 1px solid rgba(34, 197, 94, 0.22);
-    padding: 4px 10px;
-    border-radius: 999px;
-    max-width: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    text-decoration: none;
+    transition: transform 0.18s ease, filter 0.18s ease;
 }
-.hero-cta {
-    margin-left: auto;
-    flex: 0 0 auto;
+.btn-gold {
+    background: linear-gradient(110deg, var(--accent2), var(--accent));
+    color: #17140e;
+    box-shadow: 0 10px 26px rgba(216, 174, 106, 0.18);
+}
+.btn-gold:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.05);
+}
+.btn-ghost {
+    border: 1px solid var(--line);
+    background: #121212;
+    color: var(--text);
+}
+.btn-ghost:hover {
+    border-color: var(--accent);
+    color: var(--accent2);
+}
+.btn-ghost i {
+    color: #25d366;
+}
+.hero-trust {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 18px;
+    margin: 24px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 12px;
+}
+.hero-trust li {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 10px 18px;
-    border-radius: 999px;
-    background: #22c55e;
-    color: #052e16;
-    font-size: 0.85rem;
-    font-weight: 800;
-    text-decoration: none;
-    box-shadow: 0 8px 20px rgba(34, 197, 94, 0.25);
+    gap: 7px;
+}
+.hero-trust i {
+    color: var(--accent);
+    font-size: 12px;
 }
 
-/* ---------- buscador ---------- */
+/* ---------- ticker ---------- */
+.ticker {
+    overflow: hidden;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    background: #0d0d0d;
+    padding: 11px 0;
+    margin-bottom: 22px;
+}
+.ticker-track {
+    display: flex;
+    width: max-content;
+    animation: ticker 34s linear infinite;
+}
+.ticker-group {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+}
+.ticker-group span {
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+}
+.ticker-group i {
+    margin: 0 26px;
+    font-style: normal;
+    color: var(--accent);
+    font-size: 11px;
+}
+@keyframes ticker {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(-50%);
+    }
+}
+
+/* ---------- buscador y chips ---------- */
 .search {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin: 0 0 26px;
-    padding: 11px 16px;
-    background: #1a2a22;
-    border: 1px solid #22332a;
-    border-radius: 999px;
+    gap: 12px;
+    padding: 4px 6px 4px 18px;
+    background: var(--panel2);
+    border: 1px solid rgba(170, 164, 154, 0.35);
+    border-radius: 15px;
 }
 .search > i {
-    color: #7a9488;
+    color: var(--muted);
+    font-size: 15px;
 }
 .search input {
     flex: 1;
     min-width: 0;
+    height: 48px;
     border: 0;
     outline: none;
     background: transparent;
-    color: #e8eee9;
+    color: var(--text);
     font-size: 15px;
 }
 .search input::placeholder {
-    color: #6f887b;
+    color: #7d786f;
 }
 .search button {
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
     border: 0;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: #22c55e;
-    color: #052e16;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #17140e;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.8rem;
+}
+.chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 14px 0 4px;
+    scrollbar-width: none;
+}
+.chips::-webkit-scrollbar {
+    display: none;
+}
+.chip {
+    flex: 0 0 auto;
+    padding: 9px 17px;
+    border-radius: 999px;
+    border: 1px solid rgba(170, 164, 154, 0.4);
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.chip:hover {
+    border-color: var(--accent);
+    color: var(--accent2);
+}
+.chip.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #17140e;
 }
 
 /* ---------- secciones ---------- */
 .sect {
-    margin-top: 28px;
+    margin-top: 34px;
 }
 .sect-head {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: 10px;
+    margin-bottom: 15px;
 }
-.sect-head h2 {
-    margin: 0;
-    font-size: 1.05rem;
+.sect-head h2,
+.steps-head h2 {
+    margin: 7px 0 0;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: clamp(22px, 3vw, 30px);
+    font-weight: 500;
+    letter-spacing: -0.02em;
 }
 .sect-head a {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: 0.8rem;
+    gap: 6px;
+    font-size: 12px;
     font-weight: 700;
-    color: #4ade80;
+    letter-spacing: 0.03em;
+    color: var(--accent2);
     text-decoration: none;
+    white-space: nowrap;
 }
 .arrows {
     display: flex;
-    gap: 6px;
+    gap: 7px;
 }
 .arrows button {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
-    border: 1px solid #22332a;
-    background: #1a2a22;
-    color: #9cb3a6;
+    border: 1px solid var(--line);
+    background: #121212;
+    color: var(--accent2);
     cursor: pointer;
     font-size: 0.75rem;
+    transition: border-color 0.16s ease;
 }
 .arrows button:hover {
-    color: #4ade80;
-}
-
-/* ---------- rubros ---------- */
-.rubros {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 12px;
-}
-.rubro {
-    position: relative;
-    display: block;
-    aspect-ratio: 1 / 1;
-    border-radius: 16px;
-    overflow: hidden;
-    background: #1a2a22;
-    border: 1px solid #22332a;
-    text-decoration: none;
-    color: inherit;
-    transition:
-        transform 0.18s ease,
-        border-color 0.18s ease,
-        box-shadow 0.18s ease;
-}
-.rubro:hover {
-    transform: translateY(-3px);
-    border-color: #2f5a43;
-    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
-}
-.rubro-fallback {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: radial-gradient(circle at 50% 40%, #22352c, #141f19);
-}
-.rubro-fallback img {
-    width: 46%;
-    height: auto;
-    opacity: 0.85;
-}
-.rubro-img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 0.35s ease;
-}
-.rubro:hover .rubro-img {
-    transform: scale(1.06);
-}
-.shade {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(6, 14, 10, 0.05) 30%, rgba(6, 14, 10, 0.55) 62%, rgba(6, 14, 10, 0.94) 100%);
-}
-.count {
-    position: absolute;
-    top: 9px;
-    right: 9px;
-    background: rgba(9, 22, 16, 0.75);
-    backdrop-filter: blur(4px);
-    border: 1px solid rgba(74, 222, 128, 0.3);
-    color: #4ade80;
-    font-size: 0.68rem;
-    font-weight: 800;
-    padding: 3px 8px;
-    border-radius: 999px;
-}
-.label {
-    position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: 11px;
-}
-.label b {
-    display: block;
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    line-height: 1.15;
-}
-.label small {
-    display: block;
-    margin-top: 3px;
-    font-size: 0.68rem;
-    color: #a9c2b4;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.skeleton {
-    background: linear-gradient(100deg, #16211c 30%, #1f2f27 50%, #16211c 70%);
-    background-size: 200% 100%;
-    animation: shine 1.2s ease-in-out infinite;
-    border-color: #1c2a23;
-}
-@keyframes shine {
-    from {
-        background-position: 150% 0;
-    }
-    to {
-        background-position: -50% 0;
-    }
+    border-color: var(--accent);
 }
 
 /* ---------- destacados ---------- */
 .strip {
     display: flex;
-    gap: 12px;
+    gap: 14px;
     overflow-x: auto;
-    padding-bottom: 6px;
-    scroll-snap-type: x mandatory;
+    padding: 2px 2px 8px;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
 }
 .strip::-webkit-scrollbar {
     display: none;
 }
 .prod {
-    flex: 0 0 210px;
+    flex: 0 0 218px;
     scroll-snap-align: start;
     display: flex;
     flex-direction: column;
-    background: #16211c;
-    border: 1px solid #22332a;
+    background: var(--panel);
+    border: 1px solid rgba(216, 174, 106, 0.16);
     border-radius: 16px;
     overflow: hidden;
     cursor: pointer;
-    transition:
-        border-color 0.18s ease,
-        transform 0.18s ease;
+    transition: transform 0.18s ease, border-color 0.18s ease;
 }
 .prod:hover {
-    border-color: #2f5a43;
-    transform: translateY(-2px);
+    transform: translateY(-3px);
+    border-color: rgba(216, 174, 106, 0.5);
 }
 .ph {
     position: relative;
     aspect-ratio: 1 / 1;
-    background: #1a2a22;
+    background: radial-gradient(circle at 50% 42%, #23211d, #0e0e0e);
 }
 .ph-fallback {
     position: absolute;
@@ -761,71 +890,123 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at 50% 40%, #22352c, #141f19);
+    background: radial-gradient(circle at 50% 40%, #20201d, #101010);
 }
 .ph-fallback img {
-    width: 46%;
+    width: 44%;
     height: auto;
-    opacity: 0.85;
+    opacity: 0.8;
 }
 .ph > img {
     position: relative;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
+    padding: 10px;
 }
 .add {
     position: absolute;
-    right: 8px;
-    bottom: 8px;
-    width: 30px;
-    height: 30px;
+    right: 9px;
+    bottom: 9px;
+    width: 34px;
+    height: 34px;
     border: 0;
     border-radius: 50%;
-    background: #22c55e;
-    color: #052e16;
-    font-size: 0.85rem;
+    background: linear-gradient(110deg, var(--accent2), var(--accent));
+    color: #17140e;
+    font-size: 0.8rem;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 .body {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 9px 10px 11px;
-}
-.body h3 {
-    margin: 0;
-    font-size: 0.84rem;
-    font-weight: 600;
-    line-height: 1.28;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    gap: 5px;
+    padding: 11px 12px 14px;
 }
 .marca {
-    font-size: 0.72rem;
-    color: #7a9488;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--accent);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.body h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 35px;
+}
 .body strong {
     margin-top: auto;
-    padding-top: 5px;
-    color: #4ade80;
-    font-size: 1rem;
+    padding-top: 4px;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--accent2);
+}
+
+/* ---------- cómo comprar ---------- */
+.steps {
+    margin-top: 38px;
+    padding: 26px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: linear-gradient(160deg, #17150f, #0f0f0f 60%);
+}
+.steps-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px;
+    margin-top: 20px;
+}
+.steps-grid article {
+    display: flex;
+    gap: 13px;
+    align-items: flex-start;
+}
+.steps-grid i {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(216, 174, 106, 0.5);
+    color: var(--accent2);
+    font-style: normal;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.steps-grid b {
+    display: block;
+    font-size: 14px;
+    margin-bottom: 4px;
+}
+.steps-grid p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.5;
 }
 
 /* ---------- info ---------- */
 .info {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 10px;
     margin: 30px 0 18px;
 }
@@ -833,26 +1014,31 @@ onUnmounted(() => {
 .info > a {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    padding: 13px 14px;
-    background: #16211c;
-    border: 1px solid #22332a;
-    border-radius: 14px;
+    gap: 11px;
+    padding: 15px 16px;
+    background: #121212;
+    border: 1px solid rgba(216, 174, 106, 0.14);
+    border-radius: 15px;
     color: inherit;
     text-decoration: none;
+    transition: border-color 0.16s ease;
+}
+.info > a:hover {
+    border-color: rgba(216, 174, 106, 0.5);
 }
 .info i {
-    color: #4ade80;
+    color: var(--accent);
     margin-top: 2px;
 }
 .info b {
     display: block;
-    font-size: 0.8rem;
-    margin-bottom: 2px;
+    font-size: 12px;
+    margin-bottom: 3px;
+    letter-spacing: 0.03em;
 }
 .info small {
-    font-size: 0.76rem;
-    color: #9cb3a6;
+    font-size: 11.5px;
+    color: var(--muted);
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -863,70 +1049,111 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 12px 14px;
-    border-radius: 12px;
-    background: rgba(248, 113, 113, 0.1);
+    margin-top: 18px;
+    padding: 13px 15px;
+    border-radius: 13px;
+    background: rgba(248, 113, 113, 0.08);
     border: 1px solid rgba(248, 113, 113, 0.25);
-    color: #fca5a5;
-    font-size: 0.85rem;
+    color: #e9a2a2;
+    font-size: 13px;
 }
 .footer {
-    border-top: 1px solid #22332a;
-    margin-top: 26px;
-    padding: 20px 0 10px;
+    border-top: 1px solid var(--line);
+    margin-top: 30px;
+    padding: 26px 0 12px;
     text-align: center;
-    color: #7a9488;
-    font-size: 0.78rem;
+    color: var(--muted);
+    font-size: 12px;
+}
+.footer p {
+    margin: 0;
+}
+.footer-lugar {
+    margin-top: 3px;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    opacity: 0.85;
+}
+.footer strong {
+    color: var(--accent2);
+    font-family: Georgia, serif;
+    font-weight: 500;
+    font-size: 14px;
 }
 .redes {
     display: flex;
     justify-content: center;
-    gap: 12px;
-    margin-bottom: 12px;
+    gap: 10px;
+    margin-bottom: 14px;
 }
 .red {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     color: #fff;
     text-decoration: none;
-    font-size: 1.1rem;
+    font-size: 1rem;
+    border: 1px solid var(--line);
 }
 .red.wa {
-    background: #25d366;
+    background: #128c4a;
 }
 .red.ig {
-    background: linear-gradient(45deg, #f09433, #dc2743, #bc1888);
+    background: linear-gradient(45deg, #b3791f, #a3253a, #8a1668);
 }
 .red.fb {
-    background: #1877f2;
-}
-.footer p {
-    margin: 0;
+    background: #1b4f96;
 }
 
-@media (max-width: 520px) {
-    .hero-cta {
+@media (max-width: 860px) {
+    .hero {
+        padding-top: 22px;
+    }
+}
+@media (max-width: 560px) {
+    .estado {
         display: none;
     }
+    .topbar-inner {
+        height: 86px;
+        gap: 8px;
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .actions {
+        gap: 7px;
+    }
+    .icon-btn {
+        width: 38px;
+        height: 38px;
+        flex-basis: 38px;
+        border-radius: 12px;
+    }
+    .logo {
+        height: 60px;
+        max-width: 54vw;
+    }
+    .hero p {
+        font-size: 14.5px;
+    }
     .prod {
-        flex: 0 0 168px;
+        flex: 0 0 172px;
     }
-    .hero-logo {
-        width: 58px;
-        height: 58px;
-        flex-basis: 58px;
-        border-radius: 14px;
+    .body h3 {
+        font-size: 12.5px;
     }
-    .hero-text h1 {
-        font-size: 1.1rem;
+    .body strong {
+        font-size: 17px;
     }
-    .hero {
-        padding: 16px;
-        gap: 12px;
+    .steps {
+        padding: 20px 18px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ticker-track {
+        animation: none;
     }
 }
 </style>
