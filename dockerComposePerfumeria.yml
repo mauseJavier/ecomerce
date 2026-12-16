@@ -4,8 +4,8 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: tienda-perfumeria
-    # ports:
-    #   - "5176:80"
+    ports:
+      - "5176:80"
     restart: unless-stopped
     networks:
       - redPrincipal
