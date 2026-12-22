@@ -407,7 +407,6 @@ console.log('stocks', stockDisponible.value);
 
           <div class="tags">
             <span v-if="articulo.rubro"><i class="pi pi-tag"></i> {{ articulo.rubro }}</span>
-            <span v-if="articulo.proveedor"><i class="pi pi-truck"></i> {{ articulo.proveedor }}</span>
             <span v-if="articulo.marca"><i class="pi pi-star"></i> {{ articulo.marca }}</span>
           </div>
 
