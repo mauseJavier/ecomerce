@@ -15,8 +15,9 @@ const empresaStore = useEmpresaStore();
 const { empresa, nombre, logoSrc } = storeToRefs(empresaStore);
 const { items } = storeToRefs(cart);
 
-const AUTOPLAY_MS = 4000;
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Velocidad de desplazamiento continuo (px por segundo)
+const AUTOPLAY_SPEED = 78;
+const AUTOPLAY_SPEED_HOVER = 30;
 
 const loading = ref(true);
 const error = ref('');
@@ -25,9 +26,15 @@ const destacados = ref([]);
 const totalProductos = ref(0);
 const searchTerm = ref('');
 const stripRef = ref(null);
-let autoplayTimer = null;
-let reanudarTimer = null;
-let observer = null;
+const hovered = ref(false);
+const duplicar = ref(false);
+let rafId = null;
+let ultimoFrame = null;
+let posicion = 0;
+let pausaHasta = 0;
+
+// Se duplican las tarjetas para que el bucle sea continuo, sin saltos
+const stripItems = computed(() => (duplicar.value ? [...destacados.value, ...destacados.value] : destacados.value));
 
 const totalArticulos = computed(() => items.value.reduce((sum, i) => sum + (i.cantidad || 1), 0));
 const whatsappHref = computed(() => empresaStore.whatsappUrl);
@@ -78,11 +85,6 @@ function rubroLink(nombreRubro) {
     return { path: '/productos', query: { cat: nombreRubro } };
 }
 
-function onCoverError(rubro) {
-    const siguiente = (rubro.imagenes || []).find((url) => url !== rubro.imagen);
-    rubro.imagen = siguiente || '';
-}
-
 function onImageError(event) {
     event.target.style.display = 'none';
 }
@@ -125,7 +127,7 @@ async function cargar() {
         loading.value = false;
     }
     await nextTick();
-    observarCarrusel();
+    medirCarrusel();
     iniciarAutoplay();
 }
 
@@ -136,71 +138,121 @@ function pasoDelCarrusel() {
     const tarjeta = el.querySelector('.prod');
     const estilos = getComputedStyle(el);
     const gap = parseFloat(estilos.columnGap || estilos.gap) || 12;
-    return (tarjeta ? tarjeta.getBoundingClientRect().width : 200) + gap;
+    return (tarjeta ? tarjeta.getBoundingClientRect().width : 220) + gap;
 }
 
-function avanzarAutoplay() {
+// Ancho de una vuelta completa del carrusel (todas las tarjetas)
+function anchoConjunto() {
+    return pasoDelCarrusel() * destacados.value.length;
+}
+
+// Si el contenido no supera el ancho visible, se duplica para poder girar en bucle
+function medirCarrusel() {
     const el = stripRef.value;
-    if (!el) return;
-    const maximo = el.scrollWidth - el.clientWidth;
-    if (maximo <= 4) return;
-    if (el.scrollLeft >= maximo - 4) {
-        el.scrollTo({ left: 0, behavior: 'smooth' });
-    } else {
-        el.scrollBy({ left: pasoDelCarrusel(), behavior: 'smooth' });
+    if (!el || !destacados.value.length) return;
+    const necesita = anchoConjunto() > el.clientWidth + 8;
+    if (necesita === duplicar.value) return;
+    duplicar.value = necesita;
+    posicion = 0;
+    nextTick(() => {
+        if (stripRef.value) stripRef.value.scrollLeft = 0;
+        iniciarAutoplay();
+    });
+}
+
+function tick(ts) {
+    const el = stripRef.value;
+    if (!el) {
+        rafId = null;
+        return;
     }
+    if (ultimoFrame == null) ultimoFrame = ts;
+    // Se limita el salto para que un frame perdido no acelere el desplazamiento
+    const dt = Math.min(ts - ultimoFrame, 64);
+    ultimoFrame = ts;
+
+    if (Date.now() < pausaHasta) {
+        // Durante una pausa (arrastre o flechas) se sigue la posición real
+        posicion = el.scrollLeft;
+        rafId = requestAnimationFrame(tick);
+        return;
+    }
+
+    const vuelta = anchoConjunto();
+    if (!vuelta) {
+        rafId = null;
+        return;
+    }
+
+    const velocidad = hovered.value ? AUTOPLAY_SPEED_HOVER : AUTOPLAY_SPEED;
+    posicion += (velocidad * dt) / 1000;
+
+    // Al completar una vuelta se reinicia sin salto visible
+    if (posicion >= vuelta) posicion -= vuelta;
+    if (posicion < 0) posicion += vuelta;
+
+    el.scrollLeft = posicion;
+    rafId = requestAnimationFrame(tick);
 }
 
 function detenerAutoplay() {
-    if (autoplayTimer) {
-        clearInterval(autoplayTimer);
-        autoplayTimer = null;
+    if (rafId != null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
     }
 }
 
 function iniciarAutoplay() {
     detenerAutoplay();
-    clearTimeout(reanudarTimer);
-    if (reduceMotion || !stripRef.value) return;
-    autoplayTimer = setInterval(avanzarAutoplay, AUTOPLAY_MS);
+    const el = stripRef.value;
+    if (!el || document.hidden) return;
+    if (el.scrollWidth <= el.clientWidth + 1) return;
+    ultimoFrame = null;
+    posicion = el.scrollLeft;
+    rafId = requestAnimationFrame(tick);
 }
 
 function pausarPorInteraccion() {
-    detenerAutoplay();
-    clearTimeout(reanudarTimer);
-    reanudarTimer = setTimeout(iniciarAutoplay, 8000);
+    pausaHasta = Date.now() + 4000;
+    ultimoFrame = null;
 }
 
-// El carrusel solo avanza cuando está a la vista
-function observarCarrusel() {
-    if (!stripRef.value || !('IntersectionObserver' in window)) return;
-    observer?.disconnect();
-    observer = new IntersectionObserver(
-        ([entrada]) => {
-            if (entrada.isIntersecting) iniciarAutoplay();
-            else detenerAutoplay();
-        },
-        { threshold: 0.25 }
-    );
-    observer.observe(stripRef.value);
+// Al volver a la pestaña, el carrusel retoma solo
+function onVisibilityChange() {
+    if (document.hidden) detenerAutoplay();
+    else iniciarAutoplay();
 }
 
 function scrollDestacados(dir) {
     const el = stripRef.value;
     if (!el) return;
-    el.scrollBy({ left: dir * pasoDelCarrusel(), behavior: 'smooth' });
-    iniciarAutoplay();
+    const vuelta = anchoConjunto();
+    let destino = el.scrollLeft + dir * pasoDelCarrusel();
+    if (vuelta > 0) destino = ((destino % vuelta) + vuelta) % vuelta;
+    posicion = destino;
+    pausaHasta = Date.now() + 500;
+    ultimoFrame = null;
+    el.scrollTo({ left: destino, behavior: 'smooth' });
+}
+
+let resizeTimer = null;
+function onResize() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(medirCarrusel, 200);
 }
 
 onMounted(() => {
     empresaStore.fetchEmpresa();
     cargar();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('resize', onResize);
 });
 
 onUnmounted(() => {
     detenerAutoplay();
-    clearTimeout(reanudarTimer);
-    observer?.disconnect();
+    clearTimeout(resizeTimer);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('resize', onResize);
 });
 </script>
 
@@ -254,6 +306,34 @@ onUnmounted(() => {
                 {{ error }}
             </div>
 
+            <section class="sect">
+                <div class="sect-head">
+                    <h2>Rubros</h2>
+                    <router-link to="/productos">Ver todo <i class="pi pi-arrow-right"></i></router-link>
+                </div>
+
+                <div v-if="loading" class="rubros">
+                    <span v-for="n in 8" :key="n" class="rubro skeleton"></span>
+                </div>
+
+                <nav v-else-if="rubros.length" class="rubros" aria-label="Rubros">
+                    <router-link v-for="rubro in rubros" :key="rubro.nombre" class="rubro" :to="rubroLink(rubro.nombre)">
+                        {{ rubro.nombre }}
+                    </router-link>
+                </nav>
+            </section>
+
+            <section class="promo">
+                <img src="/images/tecnologia-para-tu-comercio.jpg" alt="Tecnología para tu comercio" loading="lazy" />
+                <router-link to="/productos" class="promo-card">
+                    <span>
+                        <b>Ver todo el catálogo</b>
+                        <small>Explorá todos los productos disponibles</small>
+                    </span>
+                    <i class="pi pi-arrow-right"></i>
+                </router-link>
+            </section>
+
             <section v-if="destacados.length" class="sect">
                 <div class="sect-head">
                     <h2>Destacados</h2>
@@ -263,10 +343,16 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <div ref="stripRef" class="strip" @mouseenter="detenerAutoplay" @mouseleave="iniciarAutoplay" @touchstart.passive="pausarPorInteraccion">
-                    <article v-for="p in destacados" :key="p.id" class="prod" @click="verDetalle(p)">
+                <div
+                    ref="stripRef"
+                    class="strip"
+                    @mouseenter="hovered = true"
+                    @mouseleave="hovered = false"
+                    @touchstart.passive="pausarPorInteraccion"
+                    @touchend.passive="pausarPorInteraccion"
+                >
+                    <article v-for="(p, i) in stripItems" :key="`${p.id}-${i}`" class="prod" @click="verDetalle(p)">
                         <div class="ph">
-                            <div class="ph-fallback"><img :src="logoSrc" alt="" /></div>
                             <img :src="RubrosService.primeraImagen(p)" :alt="p.detalle" loading="lazy" @error="onImageError" />
                             <button class="add" type="button" aria-label="Agregar al carrito" @click="agregar(p, $event)">
                                 <i class="pi pi-plus"></i>
@@ -278,30 +364,6 @@ onUnmounted(() => {
                             <strong>{{ formatPrecio(p.precio1) }}</strong>
                         </div>
                     </article>
-                </div>
-            </section>
-
-            <section class="sect">
-                <div class="sect-head">
-                    <h2>Rubros</h2>
-                    <router-link to="/productos">Ver todo <i class="pi pi-arrow-right"></i></router-link>
-                </div>
-
-                <div v-if="loading" class="rubros">
-                    <div v-for="n in 6" :key="n" class="rubro skeleton"></div>
-                </div>
-
-                <div v-else-if="rubros.length" class="rubros">
-                    <router-link v-for="rubro in rubros" :key="rubro.nombre" class="rubro" :to="rubroLink(rubro.nombre)">
-                        <div class="rubro-fallback"><img :src="logoSrc" alt="" /></div>
-                        <img v-if="rubro.imagen" class="rubro-img" :src="rubro.imagen" :alt="rubro.nombre" loading="lazy" @error="onCoverError(rubro)" />
-                        <span class="shade"></span>
-                        <span v-if="rubro.total" class="count">{{ rubro.total }}</span>
-                        <span class="label">
-                            <b>{{ rubro.nombre }}</b>
-                            <small>{{ rubro.producto?.detalle || `${rubro.total} productos` }}</small>
-                        </span>
-                    </router-link>
                 </div>
             </section>
 
@@ -615,97 +677,89 @@ onUnmounted(() => {
     color: #4ade80;
 }
 
-/* ---------- rubros ---------- */
-.rubros {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 12px;
+/* ---------- promo ---------- */
+.promo {
+    margin-top: 28px;
 }
-.rubro {
-    position: relative;
+.promo img {
     display: block;
-    aspect-ratio: 1 / 1;
-    border-radius: 16px;
-    overflow: hidden;
-    background: #1a2a22;
+    width: 100%;
+    height: auto;
+    border-radius: 18px 18px 0 0;
     border: 1px solid #22332a;
+    border-bottom: 0;
+}
+.promo-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 18px;
+    border-radius: 0 0 18px 18px;
+    border: 1px solid #22332a;
+    background: #16211c;
+    color: #e8eee9;
     text-decoration: none;
-    color: inherit;
-    transition:
-        transform 0.18s ease,
-        border-color 0.18s ease,
-        box-shadow 0.18s ease;
+    transition: border-color 0.16s ease;
 }
-.rubro:hover {
-    transform: translateY(-3px);
+.promo-card:hover {
     border-color: #2f5a43;
-    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
 }
-.rubro-fallback {
-    position: absolute;
-    inset: 0;
+.promo-card b {
+    display: block;
+    font-size: 1rem;
+    color: #4ade80;
+}
+.promo-card small {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.78rem;
+    color: #9cb3a6;
+}
+.promo-card i {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at 50% 40%, #22352c, #141f19);
+    background: #22c55e;
+    color: #052e16;
+    flex: 0 0 34px;
 }
-.rubro-fallback img {
-    width: 46%;
-    height: auto;
-    opacity: 0.85;
+
+/* ---------- rubros ---------- */
+.rubros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }
-.rubro-img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 0.35s ease;
-}
-.rubro:hover .rubro-img {
-    transform: scale(1.06);
-}
-.shade {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(6, 14, 10, 0.05) 30%, rgba(6, 14, 10, 0.55) 62%, rgba(6, 14, 10, 0.94) 100%);
-}
-.count {
-    position: absolute;
-    top: 9px;
-    right: 9px;
-    background: rgba(9, 22, 16, 0.75);
-    backdrop-filter: blur(4px);
-    border: 1px solid rgba(74, 222, 128, 0.3);
-    color: #4ade80;
-    font-size: 0.68rem;
-    font-weight: 800;
-    padding: 3px 8px;
-    border-radius: 999px;
-}
-.label {
-    position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: 11px;
-}
-.label b {
-    display: block;
+.rubro {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    background: #16211c;
+    border: 1px solid #22332a;
+    color: #e8eee9;
     font-size: 0.8rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    line-height: 1.15;
-}
-.label small {
-    display: block;
-    margin-top: 3px;
-    font-size: 0.68rem;
-    color: #a9c2b4;
+    letter-spacing: 0.04em;
+    text-decoration: none;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    transition:
+        border-color 0.16s ease,
+        color 0.16s ease;
+}
+.rubro:hover {
+    border-color: #2f5a43;
+    color: #4ade80;
 }
 .skeleton {
+    width: 96px;
+    height: 36px;
     background: linear-gradient(100deg, #16211c 30%, #1f2f27 50%, #16211c 70%);
     background-size: 200% 100%;
     animation: shine 1.2s ease-in-out infinite;
@@ -726,7 +780,7 @@ onUnmounted(() => {
     gap: 12px;
     overflow-x: auto;
     padding-bottom: 6px;
-    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
 }
 .strip::-webkit-scrollbar {
@@ -734,7 +788,6 @@ onUnmounted(() => {
 }
 .prod {
     flex: 0 0 210px;
-    scroll-snap-align: start;
     display: flex;
     flex-direction: column;
     background: #16211c;
@@ -754,19 +807,6 @@ onUnmounted(() => {
     position: relative;
     aspect-ratio: 1 / 1;
     background: #1a2a22;
-}
-.ph-fallback {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: radial-gradient(circle at 50% 40%, #22352c, #141f19);
-}
-.ph-fallback img {
-    width: 46%;
-    height: auto;
-    opacity: 0.85;
 }
 .ph > img {
     position: relative;

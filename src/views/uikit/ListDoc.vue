@@ -5,7 +5,7 @@ import { useCartStore } from '@/store/cart';
 import { useEmpresaStore } from '@/store/empresa';
 import axios from 'axios';
 import Swal from 'sweetalert2';
-import { onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 function formatPrecio(valor) {
@@ -35,10 +35,125 @@ const FAVORITOS_KEY = 'productosFavoritos';
 const favoritos = ref([]);
 const rubrosSlider = ref(null);
 
+// Velocidad de desplazamiento continuo (px por segundo), igual que en el inicio
+const AUTOPLAY_SPEED = 78;
+const AUTOPLAY_SPEED_HOVER = 30;
+const hovered = ref(false);
+const duplicar = ref(false);
+let rafId = null;
+let ultimoFrame = null;
+let posicion = 0;
+let pausaHasta = 0;
+let resizeTimer = null;
+
+// Se duplican los rubros para que el bucle sea continuo, sin saltos
+const rubrosLista = computed(() => {
+  const base = [null, ...rubros.value];
+  return duplicar.value ? [...base, ...base] : base;
+});
+
+function gapRubros(el) {
+  const estilos = getComputedStyle(el);
+  return parseFloat(estilos.columnGap || estilos.gap) || 0;
+}
+
+// Ancho de una vuelta completa (un conjunto de rubros)
+function anchoConjunto() {
+  const el = rubrosSlider.value;
+  if (!el) return 0;
+  const gap = gapRubros(el);
+  return duplicar.value ? (el.scrollWidth + gap) / 2 : el.scrollWidth + gap;
+}
+
+function medirRubros() {
+  const el = rubrosSlider.value;
+  if (!el) return;
+  const necesita = anchoConjunto() > el.clientWidth + 8;
+  if (necesita === duplicar.value) return;
+  duplicar.value = necesita;
+  posicion = 0;
+  nextTick(() => {
+    if (rubrosSlider.value) rubrosSlider.value.scrollLeft = 0;
+    iniciarAutoplay();
+  });
+}
+
+function tick(ts) {
+  const el = rubrosSlider.value;
+  if (!el) {
+    rafId = null;
+    return;
+  }
+  if (ultimoFrame == null) ultimoFrame = ts;
+  const dt = Math.min(ts - ultimoFrame, 64);
+  ultimoFrame = ts;
+
+  const vuelta = anchoConjunto();
+  if (!duplicar.value || !vuelta) {
+    rafId = null;
+    return;
+  }
+
+  if (Date.now() < pausaHasta) {
+    posicion = el.scrollLeft;
+    if (posicion >= vuelta) {
+      posicion -= vuelta;
+      el.scrollLeft = posicion;
+    }
+    rafId = requestAnimationFrame(tick);
+    return;
+  }
+
+  const velocidad = hovered.value ? AUTOPLAY_SPEED_HOVER : AUTOPLAY_SPEED;
+  posicion += (velocidad * dt) / 1000;
+  if (posicion >= vuelta) posicion -= vuelta;
+  if (posicion < 0) posicion += vuelta;
+
+  el.scrollLeft = posicion;
+  rafId = requestAnimationFrame(tick);
+}
+
+function detenerAutoplay() {
+  if (rafId != null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+}
+
+function iniciarAutoplay() {
+  detenerAutoplay();
+  const el = rubrosSlider.value;
+  if (!el || document.hidden || !duplicar.value) return;
+  ultimoFrame = null;
+  posicion = el.scrollLeft;
+  rafId = requestAnimationFrame(tick);
+}
+
+function pausarPorInteraccion() {
+  pausaHasta = Date.now() + 4000;
+  ultimoFrame = null;
+}
+
+function onVisibilityChange() {
+  if (document.hidden) detenerAutoplay();
+  else iniciarAutoplay();
+}
+
+function onResize() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(medirRubros, 200);
+}
+
 function scrollRubros(dir) {
   const el = rubrosSlider.value;
   if (!el) return;
-  el.scrollBy({ left: dir * 240, behavior: 'smooth' });
+  const vuelta = anchoConjunto();
+  let destino = el.scrollLeft + dir * 240;
+  if (duplicar.value && vuelta > 0) destino = ((destino % vuelta) + vuelta) % vuelta;
+  posicion = destino;
+  pausaHasta = Date.now() + 500;
+  ultimoFrame = null;
+  el.scrollTo({ left: destino, behavior: 'smooth' });
 }
 
 async function cargarRubros() {
@@ -49,6 +164,9 @@ async function cargarRubros() {
   } catch {
     rubros.value = [];
   }
+  await nextTick();
+  medirRubros();
+  iniciarAutoplay();
 }
 
 async function cargarProductos(page = 1) {
@@ -180,6 +298,8 @@ watch(
 
 onMounted(() => {
   cargarRubros();
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('resize', onResize);
   cargarFavoritos();
   if (route.query.q) {
     searchTerm.value = String(route.query.q);
@@ -189,6 +309,13 @@ onMounted(() => {
   } else {
     cargarProductos();
   }
+});
+
+onUnmounted(() => {
+  detenerAutoplay();
+  clearTimeout(resizeTimer);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  window.removeEventListener('resize', onResize);
 });
 </script>
 
@@ -208,25 +335,34 @@ onMounted(() => {
       <button class="rubro-flecha" type="button" @click="scrollRubros(-1)" aria-label="Anterior">
         <i class="pi pi-chevron-left"></i>
       </button>
-      <div ref="rubrosSlider" class="rubros">
-        <button
-          class="rubro"
-          :class="{ active: !categoriaActiva }"
-          type="button"
-          @click="router.replace({ path: '/productos' })"
-        >
-          Todos
-        </button>
-        <button
-          v-for="cat in rubros"
-          :key="nombreRubro(cat)"
-          class="rubro"
-          :class="{ active: categoriaActiva === nombreRubro(cat) }"
-          type="button"
-          @click="seleccionarRubro(cat)"
-        >
-          {{ nombreRubro(cat) }}
-        </button>
+      <div
+        ref="rubrosSlider"
+        class="rubros"
+        @mouseenter="hovered = true"
+        @mouseleave="hovered = false"
+        @touchstart.passive="pausarPorInteraccion"
+        @touchend.passive="pausarPorInteraccion"
+      >
+        <template v-for="(cat, i) in rubrosLista" :key="`${nombreRubro(cat) || 'todos'}-${i}`">
+          <button
+            v-if="cat === null"
+            class="rubro"
+            :class="{ active: !categoriaActiva }"
+            type="button"
+            @click="router.replace({ path: '/productos' })"
+          >
+            Todos
+          </button>
+          <button
+            v-else
+            class="rubro"
+            :class="{ active: categoriaActiva === nombreRubro(cat) }"
+            type="button"
+            @click="seleccionarRubro(cat)"
+          >
+            {{ nombreRubro(cat) }}
+          </button>
+        </template>
       </div>
       <button class="rubro-flecha" type="button" @click="scrollRubros(1)" aria-label="Siguiente">
         <i class="pi pi-chevron-right"></i>
@@ -337,7 +473,7 @@ onMounted(() => {
   overflow-x: auto;
   flex: 1;
   scrollbar-width: none;
-  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
 }
 .rubros::-webkit-scrollbar { display: none; }
 .rubro {

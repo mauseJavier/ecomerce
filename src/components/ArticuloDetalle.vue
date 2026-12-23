@@ -418,9 +418,6 @@ console.log('stocks', stockDisponible.value);
             <span class="inline-flex items-center px-2 py-1 rounded bg-success/10 text-success text-xs font-semibold">
               <i class="pi pi-tag mr-1"></i> {{ articulo.rubro }}
             </span>
-            <span class="inline-flex items-center px-2 py-1 rounded bg-warning/10 text-warning text-xs font-semibold">
-              <i class="pi pi-truck mr-1"></i> {{ articulo.proveedor }}
-            </span>
             <span class="inline-flex items-center px-2 py-1 rounded bg-accent/10 text-accent text-xs font-semibold">
               <i class="pi pi-star mr-1"></i> {{ articulo.marca }}
             </span>
