@@ -131,6 +131,8 @@ async function cargar() {
     await nextTick();
     medirCarrusel();
     iniciarAutoplay();
+    medirRubros();
+    iniciarRubros();
 }
 
 /* ---------- carrusel de destacados ---------- */
@@ -221,8 +223,13 @@ function pausarPorInteraccion() {
 
 // Al volver a la pestaña, el carrusel retoma solo
 function onVisibilityChange() {
-    if (document.hidden) detenerAutoplay();
-    else iniciarAutoplay();
+    if (document.hidden) {
+        detenerAutoplay();
+        detenerRubros();
+    } else {
+        iniciarAutoplay();
+        iniciarRubros();
+    }
 }
 
 function scrollDestacados(dir) {
@@ -240,7 +247,91 @@ function scrollDestacados(dir) {
 let resizeTimer = null;
 function onResize() {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(medirCarrusel, 200);
+    resizeTimer = setTimeout(() => {
+        medirCarrusel();
+        medirRubros();
+    }, 200);
+}
+
+/* ---------- carrusel de rubros (más de 10) ---------- */
+const MAX_RUBROS_FIJOS = 10;
+const rubrosRef = ref(null);
+const rubrosHover = ref(false);
+const rubrosDuplicados = ref(false);
+let rubrosRaf = null;
+let rubrosFrame = null;
+let rubrosPos = 0;
+let rubrosPausa = 0;
+
+const esCarruselRubros = computed(() => rubros.value.length > MAX_RUBROS_FIJOS);
+const rubrosItems = computed(() => (rubrosDuplicados.value ? [...rubros.value, ...rubros.value] : rubros.value));
+
+function anchoRubros() {
+    const el = rubrosRef.value;
+    if (!el) return 0;
+    const gap = parseFloat(getComputedStyle(el).columnGap || getComputedStyle(el).gap) || 0;
+    return rubrosDuplicados.value ? (el.scrollWidth + gap) / 2 : el.scrollWidth + gap;
+}
+
+function medirRubros() {
+    const el = rubrosRef.value;
+    if (!el || !esCarruselRubros.value) return;
+    const necesita = anchoRubros() > el.clientWidth + 8;
+    if (necesita === rubrosDuplicados.value) return;
+    rubrosDuplicados.value = necesita;
+    rubrosPos = 0;
+    nextTick(() => {
+        if (rubrosRef.value) rubrosRef.value.scrollLeft = 0;
+        iniciarRubros();
+    });
+}
+
+function tickRubros(ts) {
+    const el = rubrosRef.value;
+    const vuelta = anchoRubros();
+    if (!el || !vuelta || !rubrosDuplicados.value) {
+        rubrosRaf = null;
+        return;
+    }
+    if (rubrosFrame == null) rubrosFrame = ts;
+    const dt = Math.min(ts - rubrosFrame, 64);
+    rubrosFrame = ts;
+
+    if (Date.now() < rubrosPausa) {
+        rubrosPos = el.scrollLeft;
+        if (rubrosPos >= vuelta) {
+            rubrosPos -= vuelta;
+            el.scrollLeft = rubrosPos;
+        }
+        rubrosRaf = requestAnimationFrame(tickRubros);
+        return;
+    }
+
+    rubrosPos += ((rubrosHover.value ? AUTOPLAY_SPEED_HOVER : AUTOPLAY_SPEED) * dt) / 1000;
+    if (rubrosPos >= vuelta) rubrosPos -= vuelta;
+    el.scrollLeft = rubrosPos;
+    rubrosRaf = requestAnimationFrame(tickRubros);
+}
+
+function detenerRubros() {
+    if (rubrosRaf != null) {
+        cancelAnimationFrame(rubrosRaf);
+        rubrosRaf = null;
+    }
+}
+
+function iniciarRubros() {
+    detenerRubros();
+    const el = rubrosRef.value;
+    if (!el || document.hidden || !rubrosDuplicados.value) return;
+    rubrosFrame = null;
+    rubrosPos = el.scrollLeft;
+    rubrosRaf = requestAnimationFrame(tickRubros);
+}
+
+function pausarRubros() {
+    rubrosPausa = Date.now() + 4000;
+    rubrosFrame = null;
 }
 
 onMounted(() => {
@@ -252,6 +343,7 @@ onMounted(() => {
 
 onUnmounted(() => {
     detenerAutoplay();
+    detenerRubros();
     clearTimeout(resizeTimer);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('resize', onResize);
@@ -318,8 +410,17 @@ onUnmounted(() => {
                     <span v-for="n in 8" :key="n" class="rubro skeleton"></span>
                 </div>
 
-                <nav v-else-if="rubros.length" class="rubros" aria-label="Rubros">
-                    <router-link v-for="rubro in rubros" :key="rubro.nombre" class="rubro" :to="rubroLink(rubro.nombre)">
+                <nav
+                    v-else-if="rubros.length"
+                    ref="rubrosRef"
+                    :class="['rubros', { carrusel: esCarruselRubros }]"
+                    aria-label="Rubros"
+                    @mouseenter="rubrosHover = true"
+                    @mouseleave="rubrosHover = false"
+                    @touchstart.passive="pausarRubros"
+                    @touchend.passive="pausarRubros"
+                >
+                    <router-link v-for="(rubro, i) in rubrosItems" :key="`${rubro.nombre}-${i}`" class="rubro" :to="rubroLink(rubro.nombre)">
                         {{ rubro.nombre }}
                     </router-link>
                 </nav>
@@ -736,7 +837,17 @@ onUnmounted(() => {
     flex-wrap: wrap;
     gap: 8px;
 }
+.rubros.carrusel {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+}
+.rubros.carrusel::-webkit-scrollbar {
+    display: none;
+}
 .rubro {
+    flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     gap: 8px;
