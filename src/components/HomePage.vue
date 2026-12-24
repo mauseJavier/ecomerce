@@ -39,6 +39,8 @@ const stripItems = computed(() => (duplicar.value ? [...destacados.value, ...des
 const totalArticulos = computed(() => items.value.reduce((sum, i) => sum + (i.cantidad || 1), 0));
 const whatsappHref = computed(() => empresaStore.whatsappUrl);
 const tieneDelivery = computed(() => empresaStore.tieneDelivery);
+// El banner promocional solo se muestra en la empresa LLFactura
+const mostrarPromo = computed(() => Number(config.empresa_id) === 66);
 
 const subtitulo = computed(() => {
     const slogan = config.slogan || empresa.value?.paginaEmpresa || '';
@@ -323,7 +325,7 @@ onUnmounted(() => {
                 </nav>
             </section>
 
-            <section class="promo">
+            <section v-if="mostrarPromo" class="promo">
                 <img src="/images/tecnologia-para-tu-comercio.jpg" alt="Tecnología para tu comercio" loading="lazy" />
                 <router-link to="/productos" class="promo-card">
                     <span>
