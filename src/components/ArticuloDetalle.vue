@@ -312,6 +312,12 @@ const stockDisponible = computed(() => {
   return Object.values(porDepositoTalleColor).filter(s => s.stock > 0);
 });
 
+const stockTotal = computed(() =>
+  Array.isArray(articulo.value?.stocks)
+    ? articulo.value.stocks.reduce((acc, s) => acc + (Number(s.stock) || 0), 0)
+    : 0
+);
+
 function agregarAlCarrito() {
   if (!articulo.value) return;
   if (cantidad.value < 1) {
@@ -371,6 +377,7 @@ console.log('stocks', stockDisponible.value);
       <article class="card">
         <!-- Galería -->
         <div class="media-col">
+          <div class="foto-wrap">
           <button
             type="button"
             class="foto"
@@ -381,6 +388,18 @@ console.log('stocks', stockDisponible.value);
             <span class="zoom-hint"><i class="pi pi-search-plus"></i> Ampliar</span>
             <span v-if="imagenes.length > 1" class="contador"><i class="pi pi-images"></i> {{ imagenActiva + 1 }}/{{ imagenes.length }}</span>
           </button>
+
+          <span v-if="stockTotal > 0" class="stock-badge en-stock">En stock</span>
+          <a
+            v-else
+            class="stock-badge consultar"
+            :href="empresaStore.whatsappConsultaUrl(articulo)"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <i class="pi pi-whatsapp"></i> Consultar
+          </a>
+          </div>
 
           <div v-if="imagenes.length > 1" class="thumbs">
             <button
@@ -655,6 +674,36 @@ console.log('stocks', stockDisponible.value);
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+.foto-wrap {
+  position: relative;
+}
+.stock-badge {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.stock-badge.en-stock {
+  background: rgba(34, 139, 80, 0.9);
+  color: #fff;
+}
+.stock-badge.consultar {
+  background: rgba(9, 9, 9, 0.8);
+  border: 1px solid rgba(216, 174, 106, 0.5);
+  color: #f1d39c;
+}
+.stock-badge.consultar:hover {
+  background: #25d366;
+  border-color: #25d366;
+  color: #fff;
 }
 .foto {
   position: relative;

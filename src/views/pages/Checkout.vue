@@ -90,6 +90,15 @@
             <strong>{{ formatPrecio(importeDelivery) }}</strong>
           </template>
         </div>
+        <div v-if="form.formaPago === 'transferencia'" class="transfer-msg">
+          <b>🏦 Datos para la transferencia</b>
+          <p>• Alias: <strong>{{ alias || 'Sin alias cargado' }}</strong></p>
+          <p>💰 Total a abonar: <strong>{{ formatPrecio(totalPedido) }}</strong></p>
+          <p>📲 Una vez realizada la transferencia, envianos el comprobante por este mismo medio para confirmar el pago y preparar tu pedido.</p>
+          <a v-if="comprobanteHref" :href="comprobanteHref" target="_blank" rel="noopener noreferrer" class="comprobante-link">
+            <i class="pi pi-whatsapp"></i> Enviar comprobante por WhatsApp
+          </a>
+        </div>
       </section>
 
       <p v-if="error" class="error">{{ error }}</p>
@@ -140,6 +149,10 @@ const mensaje = ref('')
 const error = ref('')
 const enviando = ref(false)
 const aliasCopiado = ref(false)
+const comprobanteHref = computed(() => {
+  const texto = `Hola! Soy ${form.value.razonSocial || 'cliente'}. Te envío el comprobante de la transferencia por ${formatPrecio(totalPedido.value)}.`
+  return empresaStore.whatsappTextoUrl(texto)
+})
 const pagoLink = ref('')
 
 const alias = computed(() => empresa.value?.aliasTransferencia || '')
@@ -418,6 +431,39 @@ async function enviarPedido() {
   color: #f7f2e9;
   font-weight: 700;
   font-size: 1.1rem;
+}
+.transfer-msg {
+  margin-top: 12px;
+  padding: 14px;
+  background: #0f0f0f;
+  border: 1px solid #3a332a;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #d6d0c4;
+  font-size: 13px;
+}
+.transfer-msg b {
+  color: #f1d39c;
+}
+.transfer-msg p {
+  margin: 0;
+}
+.transfer-msg strong {
+  color: #f7f2e9;
+}
+.comprobante-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #25d366;
+  color: #fff;
+  font-weight: 800;
+  padding: 11px 18px;
+  border-radius: 999px;
+  text-decoration: none;
 }
 .link-btn {
   background: #d8ae6a;

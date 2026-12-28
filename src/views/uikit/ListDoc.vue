@@ -5,7 +5,7 @@ import { useCartStore } from '@/store/cart';
 import { useEmpresaStore } from '@/store/empresa';
 import axios from 'axios';
 import Swal from 'sweetalert2';
-import { onMounted, ref, watch } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 function formatPrecio(valor) {
@@ -67,17 +67,45 @@ async function cargarProductos(page = 1) {
   }
 }
 
+let busquedaSeq = 0;
+let busquedaTimer = null;
+
 async function buscarProductos() {
+  const seq = ++busquedaSeq;
   loading.value = true;
   try {
-    products.value = await ProductService.searchProducts(searchTerm.value, categoriaActiva.value);
+    const resultado = await ProductService.searchProducts(searchTerm.value, categoriaActiva.value);
+    if (seq !== busquedaSeq) return;
+    products.value = resultado;
     currentPage.value = 1;
     lastPage.value = 1;
   } catch {
+    if (seq !== busquedaSeq) return;
     products.value = [];
   } finally {
-    loading.value = false;
+    if (seq === busquedaSeq) loading.value = false;
   }
+}
+
+// Filtra mientras se escribe: espera una pausa breve para no consultar en cada tecla
+watch(searchTerm, (valor, anterior) => {
+  if (valor.trim() === (anterior || '').trim()) return;
+  clearTimeout(busquedaTimer);
+  busquedaTimer = setTimeout(() => {
+    if (!valor.trim() && !categoriaActiva.value) {
+      busquedaSeq++;
+      cargarProductos();
+    } else {
+      buscarProductos();
+    }
+  }, 350);
+});
+
+onUnmounted(() => clearTimeout(busquedaTimer));
+
+function buscarAhora() {
+  clearTimeout(busquedaTimer);
+  buscarProductos();
 }
 
 async function filtrarPorCategoria(cat) {
@@ -142,6 +170,34 @@ function mostrarDetalle(item) {
   router.push({ name: 'ArticuloDetalle', params: { id: item.id } });
 }
 
+// El listado no trae el stock: se consulta por artículo y se guarda en caché
+const stockPorId = ref({});
+
+function sumarStock(stocks) {
+  if (!Array.isArray(stocks)) return 0;
+  return stocks.reduce((acc, s) => acc + (Number(s.stock) || 0), 0);
+}
+
+async function cargarStocks(lista) {
+  const pendientes = lista.filter((p) => stockPorId.value[p.id] === undefined);
+  const cola = [...pendientes];
+  const worker = async () => {
+    while (cola.length) {
+      const p = cola.shift();
+      try {
+        const { data } = await axios.get(`${config.apiUrl}/inventarios/${config.empresa_id}/articulo/${p.id}`);
+        stockPorId.value[p.id] = sumarStock((data.data || data).stocks);
+      } catch {
+        stockPorId.value[p.id] = 0;
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+}
+
+watch(products, (lista) => cargarStocks(lista));
+
+
 function cargarFavoritos() {
   const saved = localStorage.getItem(FAVORITOS_KEY);
   favoritos.value = saved ? JSON.parse(saved) : [];
@@ -205,7 +261,7 @@ onMounted(() => {
       <p v-if="!loading && products.length">{{ products.length }} productos disponibles</p>
     </header>
 
-    <form class="search" @submit.prevent="buscarProductos">
+    <form class="search" @submit.prevent="buscarAhora">
       <i class="pi pi-search"></i>
       <input v-model="searchTerm" type="search" placeholder="Buscar producto, marca o código..." />
       <button type="submit" aria-label="Buscar"><i class="pi pi-arrow-right"></i></button>
@@ -240,7 +296,7 @@ onMounted(() => {
       </button>
     </div>
 
-    <div v-if="loading" class="estado">
+    <div v-if="loading && !products.length" class="estado">
       <i class="pi pi-spin pi-spinner"></i>
       Cargando productos...
     </div>
@@ -258,6 +314,19 @@ onMounted(() => {
       >
         <div class="media">
           <img :src="getProductImage(item)" :alt="item.detalle" loading="lazy" @error="onProductImageError" />
+          <template v-if="stockPorId[item.id] !== undefined">
+            <span v-if="stockPorId[item.id] > 0" class="stock-badge en-stock">En stock</span>
+            <a
+              v-else
+              class="stock-badge consultar"
+              :href="empresaStore.whatsappConsultaUrl(item)"
+              target="_blank"
+              rel="noopener noreferrer"
+              @click.stop
+            >
+              <i class="pi pi-whatsapp"></i> Consultar
+            </a>
+          </template>
           <button class="fav" type="button" :aria-label="esFavorito(item) ? 'Quitar de favoritos' : 'Agregar a favoritos'" @click.stop="toggleFavorito(item)">
             <i :class="esFavorito(item) ? 'pi pi-heart-fill' : 'pi pi-heart'"></i>
           </button>
@@ -472,6 +541,35 @@ onMounted(() => {
   height: 100%;
   object-fit: contain;
   padding: 10px;
+}
+.stock-badge {
+  position: absolute;
+  left: 9px;
+  bottom: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  backdrop-filter: blur(4px);
+}
+.stock-badge.en-stock {
+  background: rgba(34, 139, 80, 0.85);
+  color: #fff;
+}
+.stock-badge.consultar {
+  background: rgba(9, 9, 9, 0.8);
+  border: 1px solid rgba(216, 174, 106, 0.5);
+  color: var(--accent2, #f1d39c);
+  cursor: pointer;
+}
+.stock-badge.consultar:hover {
+  background: #25d366;
+  border-color: #25d366;
+  color: #fff;
 }
 .fav {
   position: absolute;

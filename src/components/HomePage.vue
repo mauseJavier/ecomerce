@@ -1,12 +1,15 @@
 <script setup>
 import config from '@/config';
 import CartFloat from '@/components/CartFloat.vue';
+import { PromocionesService } from '@/service/PromocionesService';
+import { ProductService } from '@/service/ProductService';
 import { RubrosService } from '@/service/RubrosService';
 import { useCartStore } from '@/store/cart';
 import { useEmpresaStore } from '@/store/empresa';
+import axios from 'axios';
 import { storeToRefs } from 'pinia';
 import Swal from 'sweetalert2';
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
@@ -96,6 +99,44 @@ function onImageError(event) {
     event.target.style.display = 'none';
 }
 
+// ---------- resultados de búsqueda en la portada ----------
+const resultados = ref([]);
+const buscando = ref(false);
+let buscarSeq = 0;
+let buscarTimer = null;
+
+function onResultadoImageError(event) {
+    const img = event.target;
+    if (img.dataset.fallback === '1') return;
+    img.dataset.fallback = '1';
+    img.src = logoSrc.value || '/favicon.ico';
+}
+
+watch(searchTerm, (valor) => {
+    clearTimeout(buscarTimer);
+    const q = valor.trim();
+    if (!q) {
+        buscarSeq++;
+        resultados.value = [];
+        buscando.value = false;
+        return;
+    }
+    buscando.value = true;
+    buscarTimer = setTimeout(async () => {
+        const seq = ++buscarSeq;
+        try {
+            const lista = await ProductService.searchProducts(q);
+            if (seq === buscarSeq) resultados.value = lista;
+        } catch {
+            if (seq === buscarSeq) resultados.value = [];
+        } finally {
+            if (seq === buscarSeq) buscando.value = false;
+        }
+    }, 350);
+});
+
+onUnmounted(() => clearTimeout(buscarTimer));
+
 function buscar() {
     const q = searchTerm.value.trim();
     router.push({ path: '/productos', query: q ? { q } : {} });
@@ -117,12 +158,78 @@ function agregar(producto, event) {
     });
 }
 
+// El listado no trae el stock: se consulta por artículo (ausente o <= 0 => consultar)
+const stockPorId = ref({});
+
+async function cargarStocks(lista) {
+    const cola = lista.filter((p) => stockPorId.value[p.id] === undefined);
+    const worker = async () => {
+        while (cola.length) {
+            const p = cola.shift();
+            try {
+                const { data } = await axios.get(`${config.apiUrl}/inventarios/${config.empresa_id}/articulo/${p.id}`);
+                const stocks = (data.data || data).stocks;
+                stockPorId.value[p.id] = Array.isArray(stocks) ? stocks.reduce((acc, s) => acc + (Number(s.stock) || 0), 0) : 0;
+            } catch {
+                stockPorId.value[p.id] = 0;
+            }
+        }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+}
+
+// ---------- combos y promociones ----------
+const promociones = ref([]);
+
+function precioListaCombo(promo) {
+    return (promo.productos || []).reduce((acc, p) => acc + (Number(p.articulo?.precio1) || 0) * (Number(p.cantidad) || 1), 0);
+}
+
+function comboCompleto(promo) {
+    return promo.productos?.length > 0 && promo.productos.every((p) => p.articulo);
+}
+
+async function cargarPromociones() {
+    try {
+        const lista = await PromocionesService.getPromociones();
+        promociones.value = await Promise.all(lista.map(async (promo) => ({ ...promo, productos: await PromocionesService.resolverProductos(promo) })));
+    } catch {
+        promociones.value = [];
+    }
+}
+
+// Agrega los artículos del combo prorrateando el precio del combo entre ellos
+function agregarCombo(promo, event) {
+    event?.stopPropagation();
+    if (!comboCompleto(promo)) {
+        router.push('/productos');
+        return;
+    }
+    const precioCombo = Number(promo.detalle?.precio_combo ?? promo.precio) || 0;
+    const base = precioListaCombo(promo);
+    const factor = precioCombo > 0 && base > 0 ? precioCombo / base : 1;
+    for (const p of promo.productos) {
+        const cantidad = Number(p.cantidad) || 1;
+        const precio = Math.round(Number(p.articulo.precio1) * factor * 100) / 100;
+        cart.addToCart({ ...p.articulo, precio, tipoListaSeleccionada: 'precio1', promocion: promo.nombre }, cantidad);
+    }
+    Swal.fire({
+        icon: 'success',
+        title: '¡Combo agregado!',
+        text: `Los artículos de "${promo.nombre}" fueron añadidos al carrito.`,
+        timer: 1500,
+        showConfirmButton: false
+    });
+}
+
 async function cargar() {
+    cargarPromociones();
     error.value = '';
     try {
         const data = await RubrosService.getHome(10);
         rubros.value = data.rubros;
         destacados.value = data.destacados;
+        cargarStocks(data.destacados);
         if (!data.rubros.length && !data.destacados.length) {
             error.value = 'Todavía no hay productos publicados.';
         }
@@ -325,6 +432,24 @@ onUnmounted(() => {
                 <button type="submit" aria-label="Buscar"><i class="pi pi-arrow-right"></i></button>
             </form>
 
+            <div v-if="searchTerm.trim()" class="resultados">
+                <div v-if="buscando && !resultados.length" class="res-estado"><i class="pi pi-spin pi-spinner"></i> Buscando...</div>
+                <div v-else-if="!resultados.length" class="res-estado">No se encontraron productos.</div>
+                <template v-else>
+                    <button v-for="r in resultados.slice(0, 8)" :key="r.id" type="button" class="res-item" @click="verDetalle(r)">
+                        <img :src="RubrosService.primeraImagen(r) || logoSrc" :alt="r.detalle" loading="lazy" @error="onResultadoImageError" />
+                        <span class="res-info">
+                            <b>{{ r.detalle }}</b>
+                            <small v-if="r.marca">{{ r.marca }}</small>
+                        </span>
+                        <strong>{{ formatPrecio(r.precio1) }}</strong>
+                    </button>
+                    <button v-if="resultados.length > 8" type="button" class="res-todos" @click="buscar">
+                        Ver los {{ resultados.length }} resultados <i class="pi pi-arrow-right"></i>
+                    </button>
+                </template>
+            </div>
+
             <nav class="chips" aria-label="Rubros">
                 <button type="button" class="chip" @click="irAlCatalogo()">Todos</button>
                 <button
@@ -367,6 +492,19 @@ onUnmounted(() => {
                         <div class="ph">
                             <div class="ph-fallback"><img :src="logoSrc" alt="" /></div>
                             <img :src="RubrosService.primeraImagen(p)" :alt="p.detalle" loading="lazy" @error="onImageError" />
+                            <template v-if="stockPorId[p.id] !== undefined">
+                                <span v-if="stockPorId[p.id] > 0" class="stock-badge en-stock">En stock</span>
+                                <a
+                                    v-else
+                                    class="stock-badge consultar"
+                                    :href="empresaStore.whatsappConsultaUrl(p)"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    @click.stop
+                                >
+                                    <i class="pi pi-whatsapp"></i> Consultar
+                                </a>
+                            </template>
                             <button class="add" type="button" aria-label="Agregar al carrito" @click="agregar(p, $event)">
                                 <i class="pi pi-plus"></i>
                             </button>
@@ -375,6 +513,38 @@ onUnmounted(() => {
                             <span v-if="p.marca" class="marca">{{ p.marca }}</span>
                             <h3>{{ p.detalle }}</h3>
                             <strong>{{ formatPrecio(p.precio1) }}</strong>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section v-if="promociones.length" class="sect">
+                <div class="sect-head">
+                    <div>
+                        <span class="section-label">Ofertas</span>
+                        <h2>Combos y promociones</h2>
+                    </div>
+                </div>
+                <div class="promos">
+                    <article v-for="promo in promociones" :key="promo.id" class="promo-item">
+                        <div class="promo-img">
+                            <img v-if="promo.imagen_publica" :src="promo.imagen_publica" :alt="promo.nombre" loading="lazy" @error="onImageError" />
+                            <span class="promo-tag">{{ promo.tipo_legible || 'Promoción' }}</span>
+                        </div>
+                        <div class="promo-body">
+                            <h3>{{ promo.nombre }}</h3>
+                            <p v-if="promo.descripcion">{{ promo.descripcion }}</p>
+                            <ul v-if="promo.productos.length">
+                                <li v-for="p in promo.productos" :key="p.codigo">{{ p.cantidad }} × {{ p.articulo?.detalle || p.codigo }}</li>
+                            </ul>
+                            <div class="promo-precio">
+                                <strong>{{ formatPrecio(promo.detalle?.precio_combo ?? promo.precio) }}</strong>
+                                <s v-if="comboCompleto(promo) && precioListaCombo(promo) > Number(promo.detalle?.precio_combo ?? promo.precio)">{{ formatPrecio(precioListaCombo(promo)) }}</s>
+                            </div>
+                            <small v-if="promo.vigencia?.fecha_fin">Hasta el {{ promo.vigencia.fecha_fin.split('-').reverse().join('/') }}</small>
+                            <button type="button" class="promo-btn" @click="agregarCombo(promo, $event)">
+                                <i class="pi pi-shopping-cart"></i> {{ comboCompleto(promo) ? 'Agregar combo al carrito' : 'Ver productos' }}
+                            </button>
                         </div>
                     </article>
                 </div>
@@ -753,6 +923,78 @@ onUnmounted(() => {
     color: var(--text);
     font-size: 15px;
 }
+.resultados {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel2);
+    border: 1px solid rgba(216, 174, 106, 0.25);
+    border-radius: 15px;
+    overflow: hidden;
+}
+.res-estado {
+    padding: 16px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+}
+.res-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 14px;
+    border: 0;
+    border-bottom: 1px solid rgba(216, 174, 106, 0.12);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+.res-item:hover {
+    background: rgba(216, 174, 106, 0.08);
+}
+.res-item img {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #0e0e0e;
+}
+.res-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.res-info b {
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.res-info small {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+}
+.res-item > strong {
+    font-size: 13px;
+    color: var(--accent2);
+    white-space: nowrap;
+}
+.res-todos {
+    padding: 11px;
+    border: 0;
+    background: transparent;
+    color: var(--accent2);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
 .search input::placeholder {
     color: #7d786f;
 }
@@ -903,6 +1145,129 @@ onUnmounted(() => {
     height: 100%;
     object-fit: contain;
     padding: 10px;
+}
+.promos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    margin-top: 18px;
+}
+.promo-item {
+    display: flex;
+    flex-direction: column;
+    background: #151515;
+    border: 1px solid rgba(216, 174, 106, 0.2);
+    border-radius: 16px;
+    overflow: hidden;
+}
+.promo-img {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    background: radial-gradient(circle at 50% 42%, #23211d, #0e0e0e);
+}
+.promo-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.promo-tag {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: linear-gradient(110deg, var(--accent2), var(--accent));
+    color: #17140e;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+.promo-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 16px 16px;
+}
+.promo-body h3 {
+    margin: 0;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--text);
+}
+.promo-body p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+}
+.promo-body ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    color: var(--text);
+}
+.promo-precio {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+.promo-precio strong {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 24px;
+    color: var(--accent2);
+}
+.promo-precio s {
+    font-size: 13px;
+    color: var(--muted);
+}
+.promo-body small {
+    font-size: 11px;
+    color: var(--muted);
+}
+.promo-btn {
+    margin-top: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 16px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(110deg, var(--accent2), var(--accent));
+    color: #17140e;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+}
+.stock-badge {
+    position: absolute;
+    left: 9px;
+    bottom: 9px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+    backdrop-filter: blur(4px);
+}
+.stock-badge.en-stock {
+    background: rgba(34, 139, 80, 0.85);
+    color: #fff;
+}
+.stock-badge.consultar {
+    background: rgba(9, 9, 9, 0.8);
+    border: 1px solid rgba(216, 174, 106, 0.5);
+    color: #f1d39c;
+    cursor: pointer;
+}
+.stock-badge.consultar:hover {
+    background: #25d366;
+    border-color: #25d366;
+    color: #fff;
 }
 .add {
     position: absolute;

@@ -72,6 +72,29 @@ export const useEmpresaStore = defineStore('empresa', {
       if (!phone) return ''
       return `https://wa.me/${phone}?text=${encodeURIComponent(config.whatsapp.mensaje)}`
     },
+    // Link de WhatsApp al comercio con un texto libre
+    whatsappTextoUrl: (s) => (texto) => {
+      const fromRedes = String(s.data?.redes?.whatsapp || '').trim()
+      const tel = /^https?:\/\//i.test(fromRedes) ? '' : fromRedes || s.data?.telefono || config.whatsapp.telefono
+      const phone = toWhatsappPhone(tel || config.whatsapp.telefono)
+      if (!phone) return ''
+      return `https://wa.me/${phone}?text=${encodeURIComponent(texto)}`
+    },
+    // Link de WhatsApp para consultar por un artículo, con el detalle en el mensaje
+    whatsappConsultaUrl: (s) => (articulo) => {
+      const fromRedes = String(s.data?.redes?.whatsapp || '').trim()
+      const tel = /^https?:\/\//i.test(fromRedes) ? '' : fromRedes || s.data?.telefono || config.whatsapp.telefono
+      const phone = toWhatsappPhone(tel || config.whatsapp.telefono)
+      if (!phone) return ''
+      const lineas = ['Hola! Necesito consultar sobre este producto:', `*${articulo.detalle}*`]
+      if (articulo.marca) lineas.push(`Marca: ${articulo.marca}`)
+      if (articulo.codigo) lineas.push(`Código: ${articulo.codigo}`)
+      if (Number(articulo.precio1) > 0) {
+        lineas.push(`Precio: ${Number(articulo.precio1).toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}`)
+      }
+      lineas.push(`${window.location.origin}/articulo/${articulo.id}`)
+      return `https://wa.me/${phone}?text=${encodeURIComponent(lineas.join('\n'))}`
+    },
     tieneDelivery: (s) => Boolean(s.data?.delivery),
     importeDelivery: (s) => Number(s.data?.importeDelivery || 0)
   },
