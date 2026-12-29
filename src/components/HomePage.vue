@@ -1,6 +1,8 @@
 <script setup>
 import config from '@/config';
 import CartFloat from '@/components/CartFloat.vue';
+import { PromocionesService } from '@/service/PromocionesService';
+import { useStock } from '@/composables/useStock';
 import { RubrosService } from '@/service/RubrosService';
 import { useCartStore } from '@/store/cart';
 import { useEmpresaStore } from '@/store/empresa';
@@ -112,13 +114,61 @@ function agregar(producto, event) {
     });
 }
 
+const { stockPorId, cargarStocks } = useStock();
+
+// ---------- combos y promociones ----------
+const promociones = ref([]);
+
+function precioListaCombo(promo) {
+    return (promo.productos || []).reduce((acc, p) => acc + (Number(p.articulo?.precio1) || 0) * (Number(p.cantidad) || 1), 0);
+}
+
+function comboCompleto(promo) {
+    return promo.productos?.length > 0 && promo.productos.every((p) => p.articulo);
+}
+
+async function cargarPromociones() {
+    try {
+        const lista = await PromocionesService.getPromociones();
+        promociones.value = await Promise.all(lista.map(async (promo) => ({ ...promo, productos: await PromocionesService.resolverProductos(promo) })));
+    } catch {
+        promociones.value = [];
+    }
+}
+
+// Agrega los artículos del combo prorrateando el precio del combo entre ellos
+function agregarCombo(promo, event) {
+    event?.stopPropagation();
+    if (!comboCompleto(promo)) {
+        router.push('/productos');
+        return;
+    }
+    const precioCombo = Number(promo.detalle?.precio_combo ?? promo.precio) || 0;
+    const base = precioListaCombo(promo);
+    const factor = precioCombo > 0 && base > 0 ? precioCombo / base : 1;
+    for (const p of promo.productos) {
+        const cantidad = Number(p.cantidad) || 1;
+        const precio = Math.round(Number(p.articulo.precio1) * factor * 100) / 100;
+        cart.addToCart({ ...p.articulo, precio, tipoListaSeleccionada: 'precio1', promocion: promo.nombre }, cantidad);
+    }
+    Swal.fire({
+        icon: 'success',
+        title: '¡Combo agregado!',
+        text: `Los artículos de "${promo.nombre}" fueron añadidos al carrito.`,
+        timer: 1500,
+        showConfirmButton: false
+    });
+}
+
 async function cargar() {
+    cargarPromociones();
     loading.value = true;
     error.value = '';
     try {
         const data = await RubrosService.getHome(10);
         rubros.value = data.rubros;
         destacados.value = data.destacados;
+        cargarStocks(data.destacados);
         totalProductos.value = data.totalProductos;
         if (!data.rubros.length && !data.destacados.length) {
             error.value = 'Todavía no hay productos publicados.';
@@ -263,7 +313,7 @@ let rubrosFrame = null;
 let rubrosPos = 0;
 let rubrosPausa = 0;
 
-const esCarruselRubros = computed(() => rubros.value.length > MAX_RUBROS_FIJOS);
+const esCarruselRubros = computed(() => false && rubros.value.length > MAX_RUBROS_FIJOS);
 const rubrosItems = computed(() => (rubrosDuplicados.value ? [...rubros.value, ...rubros.value] : rubros.value));
 
 function anchoRubros() {
@@ -400,6 +450,20 @@ onUnmounted(() => {
                 {{ error }}
             </div>
 
+            <section v-if="mostrarPromo" class="promo">
+                <router-link to="/productos" class="promo-card">
+                    <span>
+                        <b>Ver todo el catálogo</b>
+                        <small>Explorá todos los productos disponibles</small>
+                    </span>
+                    <i class="pi pi-arrow-right"></i>
+                </router-link>
+            </section>
+
+            <section v-if="empresa?.imagen_web_url" class="imagen-web">
+                <img :src="empresa.imagen_web_url" :alt="nombre" />
+            </section>
+
             <section class="sect">
                 <div class="sect-head">
                     <h2>Rubros</h2>
@@ -426,17 +490,6 @@ onUnmounted(() => {
                 </nav>
             </section>
 
-            <section v-if="mostrarPromo" class="promo">
-                <img src="/images/tecnologia-para-tu-comercio.jpg" alt="Tecnología para tu comercio" loading="lazy" />
-                <router-link to="/productos" class="promo-card">
-                    <span>
-                        <b>Ver todo el catálogo</b>
-                        <small>Explorá todos los productos disponibles</small>
-                    </span>
-                    <i class="pi pi-arrow-right"></i>
-                </router-link>
-            </section>
-
             <section v-if="destacados.length" class="sect">
                 <div class="sect-head">
                     <h2>Destacados</h2>
@@ -457,6 +510,12 @@ onUnmounted(() => {
                     <article v-for="(p, i) in stripItems" :key="`${p.id}-${i}`" class="prod" @click="verDetalle(p)">
                         <div class="ph">
                             <img :src="RubrosService.primeraImagen(p)" :alt="p.detalle" loading="lazy" @error="onImageError" />
+                            <template v-if="stockPorId[p.id] !== undefined">
+                                <span v-if="stockPorId[p.id] > 0" class="stock-badge en-stock">En stock</span>
+                                <a v-else class="stock-badge consultar" :href="empresaStore.whatsappConsultaUrl(p)" target="_blank" rel="noopener noreferrer" @click.stop>
+                                    <i class="pi pi-whatsapp"></i> Consultar
+                                </a>
+                            </template>
                             <button class="add" type="button" aria-label="Agregar al carrito" @click="agregar(p, $event)">
                                 <i class="pi pi-plus"></i>
                             </button>
@@ -465,6 +524,35 @@ onUnmounted(() => {
                             <h3>{{ p.detalle }}</h3>
                             <span v-if="p.marca" class="marca">{{ p.marca }}</span>
                             <strong>{{ formatPrecio(p.precio1) }}</strong>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section v-if="promociones.length" class="sect">
+                <div class="sect-head">
+                    <h2>Combos y promociones</h2>
+                </div>
+                <div class="promos">
+                    <article v-for="promo in promociones" :key="promo.id" class="promo-item">
+                        <div class="promo-img">
+                            <img v-if="promo.imagen_publica" :src="promo.imagen_publica" :alt="promo.nombre" loading="lazy" @error="onImageError" />
+                            <span class="promo-tag">{{ promo.tipo_legible || 'Promoción' }}</span>
+                        </div>
+                        <div class="promo-body">
+                            <h3>{{ promo.nombre }}</h3>
+                            <p v-if="promo.descripcion">{{ promo.descripcion }}</p>
+                            <ul v-if="promo.productos.length">
+                                <li v-for="p in promo.productos" :key="p.codigo">{{ p.cantidad }} × {{ p.articulo?.detalle || p.codigo }}</li>
+                            </ul>
+                            <div class="promo-precio">
+                                <strong>{{ formatPrecio(promo.detalle?.precio_combo ?? promo.precio) }}</strong>
+                                <s v-if="comboCompleto(promo) && precioListaCombo(promo) > Number(promo.detalle?.precio_combo ?? promo.precio)">{{ formatPrecio(precioListaCombo(promo)) }}</s>
+                            </div>
+                            <small v-if="promo.vigencia?.fecha_fin">Hasta el {{ promo.vigencia.fecha_fin.split('-').reverse().join('/') }}</small>
+                            <button type="button" class="promo-btn" @click="agregarCombo(promo, $event)">
+                                <i class="pi pi-shopping-cart"></i> {{ comboCompleto(promo) ? 'Agregar combo al carrito' : 'Ver productos' }}
+                            </button>
                         </div>
                     </article>
                 </div>
@@ -552,10 +640,7 @@ onUnmounted(() => {
 .logo {
     width: 40px;
     height: 40px;
-    border-radius: 10px;
     object-fit: contain;
-    background: #1a2a22;
-    padding: 3px;
     flex: 0 0 40px;
 }
 .brand-text {
@@ -641,11 +726,7 @@ onUnmounted(() => {
     width: 74px;
     height: 74px;
     flex: 0 0 74px;
-    border-radius: 18px;
     object-fit: contain;
-    background: #0b1510;
-    padding: 6px;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
 }
 .hero-text {
     min-width: 0;
@@ -781,16 +862,120 @@ onUnmounted(() => {
 }
 
 /* ---------- promo ---------- */
-.promo {
-    margin-top: 28px;
+.imagen-web {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 1.25rem;
 }
-.promo img {
+.imagen-web img {
+    display: block;
+    max-width: 100%;
+    width: auto;
+    height: auto;
+    margin: 0 auto;
+    border-radius: 16px;
+}
+
+.promos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 16px;
+    margin-top: 18px;
+}
+.promo-item {
+    display: flex;
+    flex-direction: column;
+    background: #16211c;
+    border: 1px solid #22332a;
+    border-radius: 16px;
+    overflow: hidden;
+}
+.promo-img {
+    position: relative;
+    flex: 0 0 auto;
+    width: 100%;
+    height: 280px;
+    overflow: hidden;
+    background: #0d1512;
+}
+.promo-img img {
     display: block;
     width: 100%;
-    height: auto;
-    border-radius: 18px 18px 0 0;
-    border: 1px solid #22332a;
-    border-bottom: 0;
+    height: 100%;
+    object-fit: contain;
+}
+.promo-tag {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: #22c55e;
+    color: #052e16;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+.promo-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 16px 16px;
+}
+.promo-body h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: #e8eee9;
+}
+.promo-body p {
+    margin: 0;
+    font-size: 12.5px;
+    color: #9cb3a6;
+}
+.promo-body ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    color: #e8eee9;
+}
+.promo-precio {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+.promo-precio strong {
+    font-size: 22px;
+    color: #4ade80;
+}
+.promo-precio s {
+    font-size: 13px;
+    color: #9cb3a6;
+}
+.promo-body small {
+    font-size: 11px;
+    color: #9cb3a6;
+}
+.promo-btn {
+    margin-top: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 16px;
+    border: 0;
+    border-radius: 12px;
+    background: #22c55e;
+    color: #052e16;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.promo {
+    margin-top: 28px;
 }
 .promo-card {
     display: flex;
@@ -798,7 +983,7 @@ onUnmounted(() => {
     justify-content: space-between;
     gap: 12px;
     padding: 16px 18px;
-    border-radius: 0 0 18px 18px;
+    border-radius: 18px;
     border: 1px solid #22332a;
     background: #16211c;
     color: #e8eee9;
@@ -926,6 +1111,35 @@ onUnmounted(() => {
     width: 100%;
     height: 100%;
     object-fit: cover;
+}
+.stock-badge {
+    position: absolute;
+    left: 9px;
+    bottom: 9px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+    backdrop-filter: blur(4px);
+}
+.stock-badge.en-stock {
+    background: rgba(34, 139, 80, 0.85);
+    color: #fff;
+}
+.stock-badge.consultar {
+    background: rgba(9, 9, 9, 0.8);
+    border: 1px solid rgba(74, 222, 128, 0.5);
+    color: #4ade80;
+    cursor: pointer;
+}
+.stock-badge.consultar:hover {
+    background: #25d366;
+    border-color: #25d366;
+    color: #fff;
 }
 .add {
     position: absolute;

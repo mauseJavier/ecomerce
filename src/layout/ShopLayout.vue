@@ -82,8 +82,6 @@ onMounted(() => {
   width: 44px;
   height: 44px;
   object-fit: contain;
-  border-radius: 10px;
-  background: #1a2a22;
 }
 .brand-text {
   display: flex;

@@ -7,13 +7,18 @@
         <span class="font-medium">CANCELAR COMPRA</span>
       </button>
     </div>
-    <div v-if="cart.items.length === 0">El carrito está vacío.</div>
+    <div v-if="cart.items.length === 0" class="flex flex-col items-start gap-4">
+      <p>El carrito está vacío.</p>
+      <router-link to="/productos">
+        <button class="bg-green-600 text-white px-4 py-3 rounded-lg font-semibold hover:bg-green-700 transition">Seguir comprando</button>
+      </router-link>
+    </div>
     <div v-else>
       <!-- Lista de productos en el carrito -->
       <div class="space-y-4 mb-6">
-        <div v-for="item in cart.items" :key="item.producto.id" class="flex items-center justify-between p-4 border border-surface-200 dark:border-surface-700 rounded-lg bg-surface-0 dark:bg-surface-900 shadow-sm">
+        <div v-for="item in cart.items" :key="item.producto.id" class="flex flex-col gap-4 p-4 border border-surface-200 dark:border-surface-700 rounded-lg bg-surface-0 dark:bg-surface-900 shadow-sm">
           <!-- Imagen y detalles del producto -->
-          <div class="flex items-center space-x-4">
+          <div class="flex items-center gap-4">
             <img 
               :src="getProductImage(item.producto)" 
               :alt="item.producto.detalle" 
@@ -26,7 +31,7 @@
           </div>
           
           <!-- Controles de cantidad y eliminar -->
-          <div class="flex items-center space-x-4">
+          <div class="flex items-center justify-between gap-4">
             <!-- Control de cantidad con botones -->
             <div class="flex items-center border border-primary/30 rounded-lg overflow-hidden bg-surface-0 dark:bg-surface-900">
               <button 

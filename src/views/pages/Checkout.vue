@@ -207,11 +207,28 @@ function formatPrecio(valor) {
 
 async function copiarAlias() {
   if (!alias.value) return
+  let ok = false
   try {
-    await navigator.clipboard.writeText(alias.value)
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(alias.value)
+      ok = true
+    }
+  } catch {}
+  if (!ok) {
+    const ta = document.createElement('textarea')
+    ta.value = alias.value
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    try { ok = document.execCommand('copy') } catch {}
+    document.body.removeChild(ta)
+  }
+  if (ok) {
     aliasCopiado.value = true
     setTimeout(() => { aliasCopiado.value = false }, 1600)
-  } catch {}
+  }
 }
 
 async function enviarMercadoPago(cliente, carritoPedido, observaciones) {
